@@ -32,12 +32,6 @@ GoogleService-Info.plist
 auth.json
 service-account*.json
 
-# IDE / agent tooling
-.idea/
-.vscode/
-.cursor/
-.cursorrules
-AGENTS.md
 
 # OS / debug
 .DS_Store
