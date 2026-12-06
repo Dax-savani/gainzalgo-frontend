@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native / CNG
+ios/
+android/
+.kotlin/
+*.orig.*
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.secret
+secrets/
+credentials/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+google-services.json
+GoogleService-Info.plist
+auth.json
+service-account*.json
+
+# IDE / agent tooling
+.idea/
+.vscode/
+.cursor/
+.cursorrules
+AGENTS.md
+
+# OS / debug
+.DS_Store
+Thumbs.db
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.metro-health-check*
+
+# Local env variants
+.env*.local
+
+# TypeScript / coverage / builds
+*.tsbuildinfo
+coverage/
+tmp/
+temp/
+*.apk
+*.aab
+*.ipa
+*.dSYM.zip
+*.jsbundle
