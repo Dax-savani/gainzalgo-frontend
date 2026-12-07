@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -33,7 +32,6 @@ export function ChartHeader({
   replayDisabled = false,
 }: ChartHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
   return (
@@ -131,61 +129,6 @@ export function ChartHeader({
               >
                 Alerts
               </Text>
-            </Pressable>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuOpen(false);
-                setAboutOpen(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="About"
-            >
-              <Text style={styles.menuTitle}>About</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal
-        transparent
-        visible={aboutOpen}
-        animationType="fade"
-        onRequestClose={() => setAboutOpen(false)}
-      >
-        <Pressable
-          style={styles.aboutBackdrop}
-          onPress={() => setAboutOpen(false)}
-        >
-          <View style={styles.aboutCard}>
-            <Text style={styles.aboutTitle}>About</Text>
-            <Text style={styles.aboutBody}>
-              GainzAlgo — EMA 9/21 demo strategy.
-            </Text>
-            <Text style={styles.aboutSubheading}>Acknowledgements</Text>
-            <Text style={styles.aboutBody}>
-              Charts powered by TradingView Lightweight Charts™ (Apache-2.0).
-            </Text>
-            <Pressable
-              onPress={() => {
-                void Linking.openURL('https://www.tradingview.com/');
-              }}
-              accessibilityRole="link"
-              accessibilityLabel="TradingView website"
-              accessibilityHint="Opens tradingview.com in the browser"
-              hitSlop={6}
-            >
-              <Text style={styles.aboutLink}>TradingView — tradingview.com</Text>
-            </Pressable>
-            <Pressable
-              style={styles.aboutClose}
-              onPress={() => setAboutOpen(false)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.aboutCloseText}>Close</Text>
             </Pressable>
           </View>
         </Pressable>
@@ -294,51 +237,5 @@ const styles = StyleSheet.create({
   menuDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
-  },
-  aboutBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlayStrong,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  aboutCard: {
-    borderRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundSecondary,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  aboutTitle: {
-    ...typography.title,
-    color: colors.textPrimary,
-  },
-  aboutSubheading: {
-    ...typography.label,
-    color: colors.textPrimary,
-    fontWeight: '600',
-  },
-  aboutBody: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    lineHeight: 16,
-  },
-  aboutLink: {
-    ...typography.caption,
-    color: colors.accentGreen,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  aboutClose: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.xs,
-    backgroundColor: colors.accentGreen,
-  },
-  aboutCloseText: {
-    ...typography.label,
-    color: colors.textOnAccent,
-    fontWeight: '700',
   },
 });

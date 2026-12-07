@@ -137,9 +137,9 @@ npm test
 npx expo-doctor
 ```
 
-## Third-party licenses
+## Attribution
 
-The bundled chart library is licensed under Apache-2.0. Its LICENSE and NOTICE files are in `assets/chart/`. Third-party acknowledgements are available under **About** in the chart's top-right menu.
+Uses bundled chart library is licensed under Apache-2.0. License and NOTICE files are under `assets/chart/`.
 
 ## Related Repository
 
