@@ -46,7 +46,7 @@ Binance was chosen for accessible public Spot data, historical klines for Replay
 
 - React Native / Expo / TypeScript
 - Zustand
-- TradingView Lightweight Charts v5 (locally bundled)
+- Lightweight Charts v5 (Apache-2.0, locally bundled)
 - React Native WebView
 - Expo SecureStore / AsyncStorage
 
@@ -137,9 +137,9 @@ npm test
 npx expo-doctor
 ```
 
-## Attribution
+## Third-party licenses
 
-Uses [TradingView Lightweight Charts](https://www.tradingview.com/) (Apache-2.0). License and NOTICE files are under `assets/chart/`. An accessible TradingView link is available from the strategy information menu.
+The bundled chart library is licensed under Apache-2.0. Its LICENSE and NOTICE files are in `assets/chart/`. Third-party acknowledgements are available under **About** in the chart's top-right menu.
 
 ## Related Repository
 
