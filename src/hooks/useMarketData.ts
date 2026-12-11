@@ -25,6 +25,7 @@ import type {
   MarketConnectionStatus,
   Timeframe,
 } from '../types/market';
+import { shouldReconnectSocketAfterLiveResume } from '../utils/liveResumeAfterReplay';
 import { applyLiveCandle, mergeCandleSeries } from '../utils/mergeLiveCandle';
 import { toUserFacingMarketError } from '../utils/marketDataErrors';
 import { boundCandleHistory, normalizeCandles } from '../utils/normalizeCandles';
@@ -460,10 +461,26 @@ export function useMarketData(timeframe: Timeframe): UseMarketDataResult {
       liveUpdatesPausedRef.current = paused;
       setLiveUpdatesPausedState(paused);
       if (!paused) {
+        // Long Replay can leave a REST gap if the socket dropped while paused.
+        // Restore visible live series first, then reconcile missing candles.
         publishVisibleCandles(liveCandlesRef.current, 'reset');
+        const sessionId = sessionIdRef.current;
+        const activeTimeframe = timeframeRef.current;
+        void (async () => {
+          await reconcileGap(sessionId, activeTimeframe);
+          if (sessionId !== sessionIdRef.current) {
+            return;
+          }
+          if (
+            !liveUpdatesPausedRef.current &&
+            shouldReconnectSocketAfterLiveResume(socketRef.current?.getStatus())
+          ) {
+            connectSocketRef.current(sessionId, activeTimeframe);
+          }
+        })();
       }
     },
-    [publishVisibleCandles],
+    [publishVisibleCandles, reconcileGap],
   );
 
   const replaceVisibleDataset = useCallback(

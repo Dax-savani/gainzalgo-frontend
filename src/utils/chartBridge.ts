@@ -44,8 +44,7 @@ export function parseInboundChartMessage(
         return null;
       }
       return { type: 'error', message: parsed.message };
-    case 'candleSelect':
-    case 'crosshairMove': {
+    case 'candleSelect': {
       const time =
         parsed.time === null
           ? null
@@ -65,6 +64,166 @@ export function parseInboundChartMessage(
         return null;
       }
       return { type: parsed.type, time, candle };
+    }
+    case 'crosshairMove': {
+      const time =
+        parsed.time === null
+          ? null
+          : typeof parsed.time === 'number'
+            ? parsed.time
+            : null;
+      const price =
+        parsed.price === null || parsed.price === undefined
+          ? null
+          : typeof parsed.price === 'number'
+            ? parsed.price
+            : null;
+      const candle =
+        parsed.candle === null
+          ? null
+          : isCandle(parsed.candle)
+            ? parsed.candle
+            : null;
+      if (parsed.time !== null && typeof parsed.time !== 'number') {
+        return null;
+      }
+      if (
+        parsed.price != null &&
+        parsed.price !== undefined &&
+        typeof parsed.price !== 'number'
+      ) {
+        return null;
+      }
+      if (parsed.candle !== null && !isCandle(parsed.candle)) {
+        return null;
+      }
+      return { type: 'crosshairMove', time, price, candle };
+    }
+    case 'chartClick': {
+      const time =
+        parsed.time === null
+          ? null
+          : typeof parsed.time === 'number'
+            ? parsed.time
+            : null;
+      const price =
+        parsed.price === null
+          ? null
+          : typeof parsed.price === 'number'
+            ? parsed.price
+            : null;
+      const candle =
+        parsed.candle === null
+          ? null
+          : isCandle(parsed.candle)
+            ? parsed.candle
+            : null;
+      if (parsed.time !== null && typeof parsed.time !== 'number') {
+        return null;
+      }
+      if (parsed.price !== null && typeof parsed.price !== 'number') {
+        return null;
+      }
+      if (parsed.candle !== null && !isCandle(parsed.candle)) {
+        return null;
+      }
+      return { type: 'chartClick', time, price, candle };
+    }
+    case 'drawingHit': {
+      if (parsed.id !== null && typeof parsed.id !== 'string') {
+        return null;
+      }
+      if (parsed.time !== null && typeof parsed.time !== 'number') {
+        return null;
+      }
+      if (parsed.price !== null && typeof parsed.price !== 'number') {
+        return null;
+      }
+      return {
+        type: 'drawingHit',
+        id: parsed.id,
+        time: parsed.time,
+        price: parsed.price,
+      };
+    }
+    case 'freehandPoint': {
+      if (
+        parsed.phase !== 'start' &&
+        parsed.phase !== 'move' &&
+        parsed.phase !== 'end'
+      ) {
+        return null;
+      }
+      if (parsed.time !== null && typeof parsed.time !== 'number') {
+        return null;
+      }
+      if (parsed.price !== null && typeof parsed.price !== 'number') {
+        return null;
+      }
+      return {
+        type: 'freehandPoint',
+        time: parsed.time,
+        price: parsed.price,
+        phase: parsed.phase,
+      };
+    }
+    case 'drawingPointer': {
+      if (
+        parsed.phase !== 'start' &&
+        parsed.phase !== 'move' &&
+        parsed.phase !== 'end' &&
+        parsed.phase !== 'cancel'
+      ) {
+        return null;
+      }
+      if (
+        parsed.target !== 'empty' &&
+        parsed.target !== 'body' &&
+        parsed.target !== 'handle'
+      ) {
+        return null;
+      }
+      if (parsed.time !== null && typeof parsed.time !== 'number') {
+        return null;
+      }
+      if (parsed.price !== null && typeof parsed.price !== 'number') {
+        return null;
+      }
+      if (parsed.drawingId !== null && typeof parsed.drawingId !== 'string') {
+        return null;
+      }
+      if (
+        parsed.handleIndex !== null &&
+        parsed.handleIndex !== 0 &&
+        parsed.handleIndex !== 1
+      ) {
+        return null;
+      }
+      return {
+        type: 'drawingPointer',
+        phase: parsed.phase,
+        time: parsed.time,
+        price: parsed.price,
+        target: parsed.target,
+        drawingId: parsed.drawingId,
+        handleIndex: parsed.handleIndex,
+        moved: parsed.moved === true,
+      };
+    }
+    case 'drawingsRenderStatus': {
+      if (
+        typeof parsed.unresolved !== 'number' ||
+        typeof parsed.rendered !== 'number' ||
+        typeof parsed.total !== 'number'
+      ) {
+        return null;
+      }
+      return {
+        type: 'drawingsRenderStatus',
+        unresolved: parsed.unresolved,
+        rendered: parsed.rendered,
+        total: parsed.total,
+      };
     }
     default:
       return null;

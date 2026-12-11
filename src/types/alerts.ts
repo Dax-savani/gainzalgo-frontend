@@ -1,5 +1,9 @@
 import { CHART_TIMEFRAMES, type ChartTimeframe } from './chart';
-import type { AlertSignalFilter, DemoSignal } from './signals';
+import {
+  DEMO_STRATEGY_ID,
+  type AlertSignalFilter,
+  type DemoSignal,
+} from './signals';
 
 export function toAlertTimeframe(value: string): ChartTimeframe {
   if ((CHART_TIMEFRAMES as readonly string[]).includes(value)) {
@@ -32,7 +36,7 @@ export interface AlertRule {
   symbol: 'BTCUSDT';
   displaySymbol: 'BTC/USDT';
   timeframe: ChartTimeframe;
-  strategyId: 'demo-ema-9-21';
+  strategyId: 'sma_20_44';
   side: AlertSignalFilter;
   channels: AlertChannels;
 }
@@ -91,7 +95,7 @@ export function createDefaultAlertRule(
     symbol: 'BTCUSDT',
     displaySymbol: 'BTC/USDT',
     timeframe,
-    strategyId: 'demo-ema-9-21',
+    strategyId: DEMO_STRATEGY_ID,
     side: 'both',
     channels: {
       email: false,

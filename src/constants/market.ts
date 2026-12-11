@@ -30,11 +30,15 @@ export const TIMEFRAME_LABELS: Record<Timeframe, string> = {
   '1w': '1W',
 };
 
-/** Primary chart selector options for Phase 2. */
+/** Primary chart selector options (Binance-backed intervals only). */
 export const PRIMARY_CHART_TIMEFRAMES: ChartTimeframe[] = [
   '1m',
+  '3m',
+  '5m',
   '15m',
+  '30m',
   '1h',
+  '2h',
   '4h',
   '1d',
   '1w',

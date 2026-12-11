@@ -6,7 +6,9 @@ import type { AggregateTrade } from './aggregateTrades';
 import {
   appendTradesToSession,
   createTradeReplaySession,
+  jumpTradeSessionToEnd,
   skipToNextCandleBoundary,
+  stepBackOneCandle,
   stepMarketWindow,
   stepOneTrade,
   visibleCandlesFromTradeSession,
@@ -111,5 +113,56 @@ describe('tradeReplayEngine', () => {
       session.trades.map((item) => item.id),
       [1, 2, 3],
     );
+  });
+
+  it('steps back one candle and clears future intrabar OHLC/volume', () => {
+    let session = createTradeReplaySession({
+      timeframe: '1m',
+      baseCandles: [candle(0, 100)],
+      startCandleTimeSec: 0,
+      endTimeMs: 179_999,
+      trades: [
+        trade(1, 101, 1, 60_000),
+        trade(2, 120, 2, 60_500),
+        trade(3, 115, 1, 120_000),
+        trade(4, 130, 3, 120_500),
+      ],
+    });
+
+    session = skipToNextCandleBoundary(session);
+    session = skipToNextCandleBoundary(session);
+    const advanced = visibleCandlesFromTradeSession(session);
+    assert.ok(advanced.length >= 2);
+    assert.ok(session.processedCount > 0);
+    const peakClose = advanced.at(-1)?.close;
+
+    session = stepBackOneCandle(session);
+    const rewound = visibleCandlesFromTradeSession(session);
+    assert.ok(rewound.length < advanced.length);
+    assert.equal(
+      rewound.some(
+        (item) => item.close === peakClose && item.volume === advanced.at(-1)?.volume,
+      ),
+      false,
+    );
+    assert.equal(session.startBaseCandles.length, 1);
+  });
+
+  it('jumps aggregate-trade session to the historical end', () => {
+    let session = createTradeReplaySession({
+      timeframe: '1m',
+      baseCandles: [candle(0, 100)],
+      startCandleTimeSec: 0,
+      endTimeMs: 119_999,
+      trades: [
+        trade(1, 101, 1, 60_000),
+        trade(2, 102, 1, 70_000),
+        trade(3, 103, 1, 80_000),
+      ],
+    });
+    session = jumpTradeSessionToEnd(session);
+    assert.equal(session.processedCount, session.trades.length);
+    const visible = visibleCandlesFromTradeSession(session);
+    assert.equal(visible.at(-1)?.close, 103);
   });
 });

@@ -1,241 +1,259 @@
-import { useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChartCandlestick, Ellipsis, Home } from 'lucide-react-native';
+import { Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Ellipsis, Home } from 'lucide-react-native';
 
+import { SUPPORTED_INSTRUMENT } from '../../constants/market';
 import {
   colors,
   iconSizes,
   radii,
   shadows,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
+import { BrandMark } from '../brand/BrandMark';
+import { DrawingToolsIcon } from './DrawingToolsIcon';
 
 interface ChartHeaderProps {
-  onOpenTimeframes?: () => void;
-  onOpenReplay?: () => void;
-  onOpenAlerts?: () => void;
-  replayDisabled?: boolean;
+  onOpenChartOptions?: () => void;
+  onOpenDrawingTools?: () => void;
 }
 
+const GAINZALGO_HOME_URL = 'https://gainzalgo.com/';
+const GAINZALGO_PRODUCT_URL = 'https://gainzalgo.com/charts';
+
 export function ChartHeader({
-  onOpenTimeframes,
-  onOpenReplay,
-  onOpenAlerts,
-  replayDisabled = false,
+  onOpenChartOptions,
+  onOpenDrawingTools,
 }: ChartHeaderProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compactHome = width < 393;
+  const compactInstrument = width < 360;
 
   return (
     <View style={styles.root}>
-      <View style={styles.leftGroup}>
-        <View style={styles.homeRef} accessibilityLabel="Home visual reference only">
-          <Home color={colors.textSecondary} size={iconSizes.sm} strokeWidth={2} />
-          <Text style={styles.homeLabel}>Home</Text>
-        </View>
+      <View style={styles.row}>
+        <View style={styles.leftGroup}>
+          <Pressable
+            onPress={() => {
+              void Linking.openURL(GAINZALGO_HOME_URL).catch(() => undefined);
+            }}
+            style={styles.homeHit}
+            hitSlop={compactHome ? 6 : 4}
+            accessibilityRole="link"
+            accessibilityLabel="Open GainzAlgo home page"
+            accessibilityHint="Opens gainzalgo.com in the browser"
+          >
+            <View style={styles.homeVisual}>
+              <Home
+                color={colors.textPrimary}
+                size={iconSizes.sm}
+                strokeWidth={2}
+              />
+              {compactHome ? null : <Text style={styles.homeLabel}>Home</Text>}
+            </View>
+          </Pressable>
 
-        <View style={styles.badge}>
-          <View style={styles.statusDot} />
-          <Text style={styles.badgeText} numberOfLines={1}>
-            GainzAlgo V2 Alpha
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.rightGroup}>
-        <Pressable
-          onPress={() => setMenuOpen(true)}
-          style={styles.iconButton}
-          accessibilityRole="button"
-          accessibilityLabel="Open chart menu"
-          hitSlop={8}
-        >
-          <Ellipsis color={colors.textPrimary} size={iconSizes.md} strokeWidth={2} />
-        </Pressable>
-
-        <View style={styles.iconButton} accessibilityLabel="Chart type">
-          <ChartCandlestick
-            color={colors.textSecondary}
-            size={iconSizes.md}
-            strokeWidth={2}
-          />
-        </View>
-      </View>
-
-      <Modal
-        transparent
-        visible={menuOpen}
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}
-      >
-        <Pressable
-          style={[styles.backdrop, { paddingTop: insets.top + 42 }]}
-          onPress={() => setMenuOpen(false)}
-        >
-          <View style={styles.menu}>
-            <Pressable
-              style={styles.menuItem}
-              onPress={() => {
-                setMenuOpen(false);
-                onOpenTimeframes?.();
-              }}
+          <View
+            style={styles.instrument}
+            accessibilityRole="text"
+            accessibilityLabel={`${SUPPORTED_INSTRUMENT.displaySymbol}, Bitcoin`}
+          >
+            <View style={styles.btcBadge}>
+              <Text style={styles.btcGlyph}>₿</Text>
+            </View>
+            <Text
+              style={[
+                styles.instrumentLabel,
+                compactInstrument && styles.instrumentLabelCompact,
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
             >
-              <Text style={styles.menuTitle}>Timeframe</Text>
-            </Pressable>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={styles.menuItem}
-              disabled={replayDisabled || !onOpenReplay}
-              onPress={() => {
-                setMenuOpen(false);
-                onOpenReplay?.();
-              }}
-            >
-              <Text
-                style={[
-                  styles.menuTitle,
-                  (replayDisabled || !onOpenReplay) && styles.menuTitleDisabled,
-                ]}
-              >
-                Replay
-              </Text>
-            </Pressable>
-
-            <View style={styles.menuDivider} />
-
-            <Pressable
-              style={styles.menuItem}
-              disabled={!onOpenAlerts}
-              onPress={() => {
-                setMenuOpen(false);
-                onOpenAlerts?.();
-              }}
-            >
-              <Text
-                style={[
-                  styles.menuTitle,
-                  !onOpenAlerts && styles.menuTitleDisabled,
-                ]}
-              >
-                Alerts
-              </Text>
-            </Pressable>
+              {SUPPORTED_INSTRUMENT.displaySymbol}
+            </Text>
           </View>
-        </Pressable>
-      </Modal>
+
+          <Pressable
+            onPress={() => {
+              void Linking.openURL(GAINZALGO_PRODUCT_URL).catch(() => undefined);
+            }}
+            style={styles.brandHit}
+            hitSlop={6}
+            accessibilityRole="link"
+            accessibilityLabel="GainzAlgo product information"
+            accessibilityHint="Opens GainzAlgo charts product page. This app uses SMA 20/44, not proprietary V2 Alpha."
+          >
+            <View style={styles.brandCapsule}>
+              <BrandMark width={14} height={14.6} />
+              <Text style={styles.brandCapsuleText}>GainzAlgo</Text>
+            </View>
+          </Pressable>
+        </View>
+
+        <View style={styles.actions}>
+          <Pressable
+            onPress={onOpenChartOptions}
+            disabled={!onOpenChartOptions}
+            style={styles.actionHit}
+            accessibilityRole="button"
+            accessibilityLabel="Open chart options"
+            accessibilityState={{ disabled: !onOpenChartOptions }}
+          >
+            <View style={styles.actionVisual}>
+              <Ellipsis
+                color={colors.textPrimary}
+                size={iconSizes.md}
+                strokeWidth={2}
+              />
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={onOpenDrawingTools}
+            disabled={!onOpenDrawingTools}
+            style={styles.actionHit}
+            accessibilityRole="button"
+            accessibilityLabel="Open drawing tools"
+            accessibilityState={{ disabled: !onOpenDrawingTools }}
+          >
+            <View style={styles.actionVisual}>
+              <DrawingToolsIcon size={18} color={colors.textPrimary} />
+            </View>
+          </Pressable>
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    minHeight: 36,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.controlBorder,
+    backgroundColor: colors.baseBackground,
+  },
+  row: {
+    height: 66,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.backgroundMain,
+    paddingHorizontal: spacing[12],
+    paddingVertical: spacing[6],
+    gap: spacing[8],
   },
   leftGroup: {
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing[8],
   },
-  homeRef: {
+  homeHit: {
+    flexShrink: 0,
+    justifyContent: 'center',
+    minHeight: touchTargets.min,
+  },
+  homeVisual: {
+    height: 36,
+    minWidth: 36,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    flexShrink: 0,
+    justifyContent: 'center',
+    gap: spacing[6],
+    paddingHorizontal: spacing[10],
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.controlBorder,
+    backgroundColor: colors.baseBackground,
   },
   homeLabel: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    fontSize: 10,
+    fontFamily: typography.smallControl.fontFamily,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '400',
+    color: colors.textPrimary,
   },
-  badge: {
+  instrument: {
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    minWidth: 0,
-    maxWidth: '100%',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.accentGreenBorder,
-    backgroundColor: colors.backgroundPanel,
-    flexShrink: 1,
-    ...shadows.accentGlow,
+    gap: spacing[8],
+    paddingVertical: spacing[4],
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.accentGreen,
+  btcBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F7931A',
     flexShrink: 0,
   },
-  badgeText: {
-    ...typography.badge,
+  btcGlyph: {
+    color: colors.textWhite,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 14,
+  },
+  instrumentLabel: {
+    fontFamily: typography.input.fontFamily,
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '400',
     color: colors.textPrimary,
     flexShrink: 1,
   },
-  rightGroup: {
+  instrumentLabelCompact: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  brandHit: {
+    flexShrink: 0,
+    justifyContent: 'center',
+    minHeight: touchTargets.min,
+  },
+  brandCapsule: {
+    height: 34,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 0,
-    flexShrink: 0,
+    gap: spacing[6],
+    paddingHorizontal: spacing[12],
+    paddingVertical: spacing[6],
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(83,244,69,0.4)',
+    backgroundColor: 'rgba(10,10,13,0.72)',
+    ...shadows.accentGlow,
   },
-  iconButton: {
-    width: 28,
-    height: 28,
+  brandCapsuleText: {
+    fontFamily: typography.option.fontFamily,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  actions: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[4],
+  },
+  actionHit: {
+    flexShrink: 0,
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-start',
-    alignItems: 'flex-end',
-    paddingHorizontal: spacing.sm,
-  },
-  menu: {
-    width: 168,
-    maxWidth: '100%',
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundSecondary,
-    overflow: 'hidden',
-  },
-  menuItem: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-  },
-  menuTitle: {
-    ...typography.label,
-    color: colors.textPrimary,
-  },
-  menuTitleDisabled: {
-    color: colors.textSecondary,
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
+  actionVisual: {
+    width: 46,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1E1E28',
+    backgroundColor: '#050508',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

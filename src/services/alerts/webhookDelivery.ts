@@ -1,5 +1,8 @@
 import { isValidHttpsUrl } from '../../utils/alertValidation';
-import type { DemoSignal } from '../../types/signals';
+import {
+  DEMO_STRATEGY_WEBHOOK_LABEL,
+  type DemoSignal,
+} from '../../types/signals';
 import type { DeliveryResult } from './discordDelivery';
 
 export function buildWebhookPayload(signal: DemoSignal, eventId: string) {
@@ -8,7 +11,8 @@ export function buildWebhookPayload(signal: DemoSignal, eventId: string) {
     symbol: signal.symbol,
     timeframe: signal.timeframe,
     strategy: signal.strategyId,
-    strategyLabel: signal.strategyLabel,
+    // Explicit SMA wording for external consumers; id comes from the signal.
+    strategyLabel: DEMO_STRATEGY_WEBHOOK_LABEL,
     side: signal.side,
     candleTime: signal.candleTime,
     signalPrice: signal.signalPrice,

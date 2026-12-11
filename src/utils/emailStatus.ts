@@ -35,7 +35,7 @@ export function resolveEmailDeliveryStatus(
       confirmationAvailable: false,
       phase: 'service_unavailable',
       message:
-        'Email service unavailable. Set EXPO_PUBLIC_EMAIL_API_URL to the deployed backend.',
+        'Email alerts are temporarily unavailable. Check your connection and try again.',
     };
   }
 

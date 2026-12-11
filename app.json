@@ -2,7 +2,7 @@
   "expo": {
     "name": "GainzAlgo",
     "slug": "gainzalgo-mobile-trial",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -10,11 +10,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.gainzalgo.mobile.trial",
-      "buildNumber": "1"
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.gainzalgo.mobile.trial",
-      "versionCode": 1,
+      "versionCode": 2,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -28,6 +29,15 @@
     },
     "plugins": [
       "expo-secure-store",
+      "expo-font",
+      "expo-status-bar",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ],
       [
         "expo-splash-screen",
         {

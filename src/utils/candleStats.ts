@@ -52,6 +52,32 @@ export function formatPrice(value: number): string {
   });
 }
 
+/**
+ * Compact OHLC/status prices without thousands separators so multiline
+ * status text stays readable on narrow phones without clipping.
+ */
+export function formatOhlcPrice(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  // Sub-unit prices keep extra precision; otherwise match website 2dp OHLC.
+  if (Math.abs(value) > 0 && Math.abs(value) < 1) {
+    return value.toFixed(4);
+  }
+  return value.toFixed(2);
+}
+
+export function formatOhlcSignedChange(value: number): string {
+  const abs = formatOhlcPrice(Math.abs(value));
+  if (value > 0) {
+    return `+${abs}`;
+  }
+  if (value < 0) {
+    return `-${abs}`;
+  }
+  return abs;
+}
+
 export function formatVolume(value: number): string {
   if (!Number.isFinite(value)) {
     return '—';

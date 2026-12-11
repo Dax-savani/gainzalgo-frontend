@@ -8,16 +8,16 @@ interface ReplayHelpProps {
 }
 
 const HELP_ITEMS = [
-  'Tap a closed historical candle to start Replay from that bar.',
-  'Candle Replay advances completed historical candles.',
-  'Aggregate-trade Replay builds candles from real Binance aggTrades.',
-  '1 tick = one aggregate trade (not a raw exchange execution).',
-  '150/350/650ms advance by historical market-time windows of trades.',
-  'Play / Pause starts or freezes playback; Step advances one interval.',
-  'Skip jumps to the next chart candle boundary, then stays paused.',
-  'Speed scales wall-clock cadence (base 350ms at 1x).',
-  'Scissors reselects a start from the full historical series.',
-  'Hide keeps playback running; Exit always restores the live chart.',
+  'Enter Replay from Chart options → Replay from a bar, then tap a closed candle.',
+  'Candle Replay advances completed historical candles only through the Replay horizon.',
+  'Aggregate-trade Replay builds candles from real Binance aggTrades (not raw ticks).',
+  'Play / Pause starts or freezes playback without resetting position.',
+  'Step back / Step forward move one supported interval and stay paused.',
+  'Jump to end advances to the latest available historical Replay bar (not live Exit).',
+  'Speed changes wall-clock cadence only; supported values are app-defined (not website-invented).',
+  'Interval selects candle Replay or aggregate-trade Replay modes that this app actually supports.',
+  'Select another bar pauses and lets you pick a new start without exiting Replay.',
+  'Hide keeps the session running; Show restores the toolbar; Exit restores the live chart.',
 ];
 
 export function ReplayHelp({ visible, onClose }: ReplayHelpProps) {

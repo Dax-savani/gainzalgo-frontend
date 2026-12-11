@@ -1,5 +1,10 @@
 import { isValidEmail } from '../../utils/alertValidation';
 import {
+  EMAIL_TIMEFRAME_UNSUPPORTED_MESSAGE,
+  isEmailAlertTimeframeSupported,
+  normalizeEmailAlertTimeframe,
+} from '../../utils/emailAlertTimeframes';
+import {
   resolveEmailDeliveryStatus,
   type EmailUiPhase,
 } from '../../utils/emailStatus';
@@ -11,6 +16,7 @@ import {
   sendTestEmailRequest,
   type EmailRemoteStatus,
 } from './emailApiClient';
+import type { EmailAlertDeliveryResult } from './emailAlertDeliveryOutcome';
 import type { DemoSignal } from '../../types/signals';
 
 export type { EmailUiPhase };
@@ -60,24 +66,30 @@ export async function sendTestAlertEmail(): Promise<{
 export async function sendAlertEmail(options: {
   signal: DemoSignal;
   eventId: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<EmailAlertDeliveryResult> {
   if (!isEmailApiConfigured()) {
     return {
-      ok: false,
-      message: 'Email service unavailable.',
+      outcome: 'failed',
+      terminal: false,
+      duplicate: false,
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
     };
   }
-  const result = await deliverAlertEmail({
+  const timeframe = normalizeEmailAlertTimeframe(options.signal.timeframe);
+  if (!isEmailAlertTimeframeSupported(timeframe)) {
+    return {
+      outcome: 'failed',
+      terminal: false,
+      duplicate: false,
+      message: EMAIL_TIMEFRAME_UNSUPPORTED_MESSAGE,
+    };
+  }
+  return deliverAlertEmail({
     eventId: options.eventId,
     symbol: 'BTCUSDT',
-    timeframe: options.signal.timeframe as
-      | '1m'
-      | '15m'
-      | '1h'
-      | '4h'
-      | '1d'
-      | '1w',
-    strategyId: 'demo-ema-9-21',
+    timeframe,
+    strategyId: options.signal.strategyId,
     side: options.signal.side,
     candleTime: options.signal.candleTime,
     signalPrice: options.signal.signalPrice,
@@ -86,5 +98,4 @@ export async function sendAlertEmail(options: {
     isReplay: false,
     isHistoricalBootstrap: false,
   });
-  return { ok: result.ok, message: result.message };
 }

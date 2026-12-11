@@ -6,8 +6,14 @@ This guide explains how to use the app: the live chart, **Replay**, and alert de
 
 ## 1. Open the app
 
-1. Install **Expo Go** on your Android or iOS device, **or** install the provided Android APK.
-2. For development: from this repository root, run `npm start` (or `npx expo start --go --tunnel` on mobile data), then open the project in Expo Go.
+This assessment app is intended to run from the **provided Android APK** or a local **Expo development client** (dev build). **Expo Go is not the supported submission workflow.**
+
+1. **Assessment / client use:** install the Android APK built with EAS (`assessment` or `preview` profile). No Metro server is required at runtime.
+2. **Local development:** install a matching **development client** build for `com.gainzalgo.mobile.trial`, then from this repository root:
+   - `npm ci`
+   - Copy `.env.example` to `.env` and set `EXPO_PUBLIC_EMAIL_API_URL` if needed
+   - `npx expo start --dev-client --clear`
+   - Open the project in the development client on your emulator or device
 3. The home screen is the **BTC/USDT** chart. No login or signup is required.
 
 Set `.env` if email features are used:
@@ -21,10 +27,14 @@ EXPO_PUBLIC_EMAIL_API_URL=https://gainzalgo-mobile.onrender.com
 ## 2. Live chart basics
 
 - Instrument: **BTC/USDT** only.
-- Choose a timeframe from the chart timeframe control (**1m, 15m, 1h, 4h, 1D, 1W**).
+- Choose a timeframe from the chart timeframe control. Supported chart intervals: **1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 1D, 1W** (ten total).
 - Pinch / drag to zoom and pan; use the crosshair to inspect OHLC.
 - **LIVE** indicators show whether market data is connected.
-- Green/red **BUY** / **SELL** markers come from the demo **EMA 9/21** crossover strategy (not proprietary GainzAlgo V2 Alpha).
+- Green/red **BUY** / **SELL** markers and the **MA 20** / **MA 44** lines come from the demo **SMA 20/44** crossover strategy (not proprietary GainzAlgo V2 Alpha).
+- **How it is calculated:** MA 20 and MA 44 are simple moving averages (SMA) of closing prices — not EMA. **BUY** when MA 20 crosses above MA 44; **SELL** when it crosses below.
+- **Completed candles only:** signals use closed candles, so a marker never appears from a candle that is still forming. The first signal needs at least **45** closed candles.
+- Tap the **eye** on the indicator toolbar to hide/show markers and both MA lines. Tap the **gear** to change line visibility, color, thickness (1–4), buy/sell marker visibility, and colors. These settings are appearance only and never change signals or alerts.
+- Candle and signal data come from **Binance Spot** public market data.
 
 Bottom bar actions include **Replay** and **Alerts**.
 
@@ -106,7 +116,8 @@ Data source for trade mode: Binance public REST `GET /api/v3/aggTrades`.
    - **All alerts** — the saved BTC/USDT rule; **Save** / **Discard**
    - **Destinations** — email, Discord, webhook setup
 3. Edits are **draft** until you **Save**. Closing with unsaved changes asks you to discard or keep editing.
-4. Only **saved** rules fire on live completed candles. Demo strategy: EMA 9/21.
+4. Only **saved** rules fire on live completed candles. Demo strategy: SMA 20/44 (not V2 Alpha).
+5. **Upgrading from an older build:** rules saved under the previous EMA 9/21 demo are switched to SMA 20/44 and **disarmed** — all channels (Email, Discord, Webhook) are turned off. Your email address and destinations are kept; re-enable the channels you want and **Save**.
 
 ---
 
@@ -158,6 +169,7 @@ Notes:
 - Typing an email should not reset while the live chart updates.
 - Provider “accepted” is not the same as guaranteed inbox delivery (check spam, Brevo/Gmail filters, quotas).
 - Replay does not send emails.
+- **Email timeframes:** email alerts work on every chart timeframe (**1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 1D, 1W**). Daily/weekly are sent to the backend as `1d` / `1w`. Discord and webhook use the same intervals.
 
 ---
 
@@ -170,6 +182,8 @@ Notes:
 | Discord/webhook test fails | Re-check URL HTTPS rules; Save destination; try again |
 | Email confirmation missing | Check spam; confirm backend URL; wait for cooldown / rate limits |
 | No alerts while studying Replay | Expected — deliveries are disabled in Replay |
+| Can’t save with Email on | Verify an email in Destinations first; timeframe can be any chart interval |
+| No markers / MA lines yet | Need at least 45 closed candles; check the eye toggle and MA settings |
 | Alerts only sometimes | App must be in the **foreground** for evaluation |
 
 ---

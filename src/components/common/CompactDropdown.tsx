@@ -15,6 +15,7 @@ import {
   iconSizes,
   radii,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
 
@@ -58,6 +59,7 @@ export function CompactDropdown<T extends string>({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ disabled, expanded: open }}
+        hitSlop={0}
       >
         <Text style={styles.triggerText} numberOfLines={1}>
           {selected?.label ?? placeholder ?? value}
@@ -80,6 +82,7 @@ export function CompactDropdown<T extends string>({
                       setOpen(false);
                     }}
                     accessibilityRole="button"
+                    accessibilityLabel={option.label}
                     accessibilityState={{ selected: active }}
                   >
                     <Text style={[styles.itemText, active && styles.itemTextActive]}>
@@ -98,7 +101,7 @@ export function CompactDropdown<T extends string>({
 
 const styles = StyleSheet.create({
   trigger: {
-    minHeight: controlHeights.standard,
+    minHeight: touchTargets.min,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

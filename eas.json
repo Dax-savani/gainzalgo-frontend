@@ -16,11 +16,27 @@
       },
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_EMAIL_API_URL": "https://gainzalgo-mobile.onrender.com"
+      }
+    },
+    "assessment": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_EMAIL_API_URL": "https://gainzalgo-mobile.onrender.com"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_EMAIL_API_URL": "https://gainzalgo-mobile.onrender.com"
       }
     }
   },

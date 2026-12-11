@@ -1,25 +1,19 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ChevronRight,
-  ChevronsRight,
-  CircleHelp,
-  Eye,
-  EyeOff,
-  Gauge,
-  Pause,
-  Play,
-  Scissors,
-  Timer,
-  X,
-} from 'lucide-react-native';
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Eye, EyeOff, Scissors, X } from 'lucide-react-native';
 
 import {
   colors,
   iconSizes,
   radii,
-  spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
 import type { Timeframe } from '../../types/market';
@@ -29,10 +23,21 @@ import type {
   ReplaySpeed,
   ReplayStatus,
 } from '../../types/replay';
-import { ReplayHelp } from './ReplayHelp';
+import { formatReplayIntervalChip } from '../../utils/replayToolbarPresentation';
 import { ReplayIntervalSelector } from './ReplayIntervalSelector';
 import { ReplaySpeedSelector } from './ReplaySpeedSelector';
+import {
+  ReplayJumpEndIcon,
+  ReplayNextBarIcon,
+  ReplayPauseIcon,
+  ReplayPlayIcon,
+  ReplayPrevBarIcon,
+} from './ReplayToolbarIcons';
 
+/**
+ * Exact website Replay toolbar: one horizontal scroll row with group separators.
+ * Order: Scissors | Play Prev Next Jump | Speed Interval | Progress | Hide Exit
+ */
 interface ReplayToolbarProps {
   status: ReplayStatus;
   timeframe: Timeframe;
@@ -44,15 +49,20 @@ interface ReplayToolbarProps {
   progressLoadedOnly?: boolean;
   toolbarVisible: boolean;
   canAdvance: boolean;
+  canStepBack: boolean;
   onReselect: () => void;
   onTogglePlayPause: () => void;
+  onStepBack: () => void;
   onStep: () => void;
-  onSkip: () => void;
+  onJumpToRealtime: () => void;
   onChangeSpeed: (speed: ReplaySpeed) => void;
   onChangeInterval: (intervalId: ReplayIntervalId) => void;
   onToggleToolbar: () => void;
   onExit: () => void;
 }
+
+const ICON_COLOR = '#F3F4F6';
+const ICON_MUTED = '#6B7280';
 
 export function ReplayToolbar({
   status,
@@ -65,10 +75,12 @@ export function ReplayToolbar({
   progressLoadedOnly = false,
   toolbarVisible,
   canAdvance,
+  canStepBack,
   onReselect,
   onTogglePlayPause,
+  onStepBack,
   onStep,
-  onSkip,
+  onJumpToRealtime,
   onChangeSpeed,
   onChangeInterval,
   onToggleToolbar,
@@ -77,38 +89,38 @@ export function ReplayToolbar({
   const insets = useSafeAreaInsets();
   const [speedOpen, setSpeedOpen] = useState(false);
   const [intervalOpen, setIntervalOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
 
   const playing = status === 'playing';
   const controlsDisabled = status === 'loading';
   const progressLabel = progressLoadedOnly
     ? `${progressCurrent} / ${progressTotal}*`
     : `${progressCurrent} / ${progressTotal}`;
+  const intervalChip = formatReplayIntervalChip(intervalId, dataMode);
+  const bottomSafe = Math.max(insets.bottom, 0);
 
   if (!toolbarVisible) {
     return (
       <View
-        style={[
-          styles.hiddenWrap,
-          { bottom: Math.max(insets.bottom, spacing.sm) + 8 },
-        ]}
+        style={[styles.hiddenBar, { paddingBottom: Math.max(bottomSafe, 8) }]}
+        accessibilityRole="summary"
+        accessibilityLabel="Replay toolbar hidden"
       >
         <Pressable
           onPress={onToggleToolbar}
           style={styles.showButton}
           accessibilityRole="button"
-          accessibilityLabel="Show replay toolbar"
+          accessibilityLabel="Show Replay bar"
         >
-          <Eye color={colors.accentGreen} size={iconSizes.sm} strokeWidth={2} />
-          <Text style={styles.showText}>Show</Text>
+          <Eye color={ICON_COLOR} size={iconSizes.md} strokeWidth={1.75} />
+          <Text style={styles.showText}>Show Replay bar</Text>
         </Pressable>
         <Pressable
           onPress={onExit}
           style={styles.showButton}
           accessibilityRole="button"
-          accessibilityLabel="Exit replay"
+          accessibilityLabel="Exit Replay"
         >
-          <X color={colors.textSecondary} size={iconSizes.sm} strokeWidth={2} />
+          <X color={ICON_MUTED} size={iconSizes.md} strokeWidth={1.75} />
           <Text style={styles.exitText}>Exit</Text>
         </Pressable>
       </View>
@@ -118,89 +130,109 @@ export function ReplayToolbar({
   return (
     <>
       <View
-        style={[
-          styles.root,
-          { bottom: Math.max(insets.bottom, spacing.sm) + 52 },
-        ]}
+        style={[styles.root, { paddingBottom: 8 + bottomSafe }]}
         accessibilityRole="summary"
         accessibilityLabel="Replay toolbar"
       >
-        <View style={styles.row}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          bounces={false}
+          overScrollMode="never"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.row}
+          // Keep toolbar swipes from fighting the chart WebView.
+          nestedScrollEnabled
+        >
           <IconButton
-            label="Select another starting candle"
+            label="Select another bar"
             onPress={onReselect}
             disabled={controlsDisabled}
           >
-            <Scissors color={colors.textSecondary} size={iconSizes.sm} />
+            <Scissors color={ICON_COLOR} size={20} strokeWidth={1.75} />
           </IconButton>
+
+          <Separator />
+
           <IconButton
-            label={playing ? 'Pause replay' : 'Play replay'}
+            label={playing ? 'Pause' : 'Play'}
             onPress={onTogglePlayPause}
             disabled={controlsDisabled}
-            active={playing}
           >
             {playing ? (
-              <Pause color={colors.accentGreen} size={iconSizes.sm} />
+              <ReplayPauseIcon color={ICON_COLOR} />
             ) : (
-              <Play color={colors.textSecondary} size={iconSizes.sm} />
+              <ReplayPlayIcon color={ICON_COLOR} />
             )}
+          </IconButton>
+          <IconButton
+            label="Step back one bar"
+            onPress={onStepBack}
+            disabled={controlsDisabled || !canStepBack}
+            // Remain visible at the start boundary; only mute when disabled.
+            alwaysVisible
+          >
+            <ReplayPrevBarIcon
+              color={
+                controlsDisabled || !canStepBack ? ICON_MUTED : ICON_COLOR
+              }
+            />
           </IconButton>
           <IconButton
             label="Step forward"
             onPress={onStep}
             disabled={controlsDisabled || !canAdvance}
           >
-            <ChevronRight color={colors.textSecondary} size={iconSizes.sm} />
+            <ReplayNextBarIcon
+              color={controlsDisabled || !canAdvance ? ICON_MUTED : ICON_COLOR}
+            />
           </IconButton>
           <IconButton
-            label="Skip forward"
-            onPress={onSkip}
+            label="Jump to end"
+            onPress={onJumpToRealtime}
             disabled={controlsDisabled || !canAdvance}
           >
-            <ChevronsRight color={colors.textSecondary} size={iconSizes.sm} />
+            <ReplayJumpEndIcon
+              color={controlsDisabled || !canAdvance ? ICON_MUTED : ICON_COLOR}
+            />
           </IconButton>
-          <IconButton
-            label="Playback speed"
+
+          <Separator />
+
+          <Pressable
             onPress={() => setSpeedOpen(true)}
             disabled={controlsDisabled}
+            style={[styles.textControl, controlsDisabled && styles.disabled]}
+            accessibilityRole="button"
+            accessibilityLabel={`Playback speed ${speed}x`}
           >
-            <Gauge color={colors.textSecondary} size={iconSizes.sm} />
-          </IconButton>
-          <Text style={styles.speedLabel}>{speed}x</Text>
-          <IconButton
-            label="Replay interval"
+            <Text style={styles.textControlLabel}>{speed}x</Text>
+          </Pressable>
+          <Pressable
             onPress={() => setIntervalOpen(true)}
             disabled={controlsDisabled}
+            style={[styles.textControl, controlsDisabled && styles.disabled]}
+            accessibilityRole="button"
+            accessibilityLabel={`Replay interval ${intervalChip}`}
           >
-            <Timer color={colors.textSecondary} size={iconSizes.sm} />
-          </IconButton>
-          <Text style={styles.intervalLabel}>{intervalId}</Text>
-          <IconButton label="Replay help" onPress={() => setHelpOpen(true)}>
-            <CircleHelp color={colors.textSecondary} size={iconSizes.sm} />
-          </IconButton>
-          <Text
-            style={styles.progress}
-            accessibilityLabel={
-              progressLoadedOnly
-                ? 'Replay progress for loaded aggregate trades'
-                : 'Replay progress'
-            }
-          >
+            <Text style={styles.textControlLabel}>{intervalChip}</Text>
+          </Pressable>
+
+          <Separator />
+
+          <Text style={styles.progress} accessibilityLabel="Replay progress">
             {progressLabel}
           </Text>
-          <IconButton label="Hide replay toolbar" onPress={onToggleToolbar}>
-            <EyeOff color={colors.textSecondary} size={iconSizes.sm} />
+
+          <Separator />
+
+          <IconButton label="Hide Replay bar" onPress={onToggleToolbar}>
+            <EyeOff color={ICON_COLOR} size={20} strokeWidth={1.75} />
           </IconButton>
-          <IconButton label="Exit replay" onPress={onExit}>
-            <X color={colors.textSecondary} size={iconSizes.sm} />
+          <IconButton label="Exit Replay" onPress={onExit}>
+            <X color={ICON_COLOR} size={20} strokeWidth={1.75} />
           </IconButton>
-        </View>
-        {status === 'loading' || status === 'completed' ? (
-          <Text style={styles.modeLine}>
-            {dataMode === 'aggregate-trade' ? 'Trades' : 'Candles'}
-            {status === 'loading' ? ' · loading' : ' · completed'}
-          </Text>
-        ) : null}
+        </ScrollView>
       </View>
 
       <ReplaySpeedSelector
@@ -216,23 +248,35 @@ export function ReplayToolbar({
         onSelect={onChangeInterval}
         onClose={() => setIntervalOpen(false)}
       />
-      <ReplayHelp visible={helpOpen} onClose={() => setHelpOpen(false)} />
     </>
   );
 }
+
+function Separator() {
+  return (
+    <View
+      style={styles.separator}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
+}
+
+/** Layout already uses 48dp buttons — keep zero hitSlop to avoid neighbor overlap. */
+const REPLAY_ICON_HIT_SLOP = { top: 0, bottom: 0, left: 0, right: 0 } as const;
 
 function IconButton({
   label,
   onPress,
   children,
   disabled,
-  active,
+  alwaysVisible,
 }: {
   label: string;
   onPress: () => void;
   children: ReactNode;
   disabled?: boolean;
-  active?: boolean;
+  alwaysVisible?: boolean;
 }) {
   return (
     <Pressable
@@ -240,12 +284,13 @@ function IconButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      hitSlop={REPLAY_ICON_HIT_SLOP}
       style={[
         styles.iconButton,
-        active && styles.iconButtonActive,
-        disabled && styles.iconButtonDisabled,
+        disabled && !alwaysVisible && styles.disabled,
+        disabled && alwaysVisible && styles.disabledKeepVisible,
       ]}
-      hitSlop={4}
     >
       {children}
     </Pressable>
@@ -254,89 +299,97 @@ function IconButton({
 
 const styles = StyleSheet.create({
   root: {
-    position: 'absolute',
-    left: spacing.sm,
-    right: spacing.sm,
-    borderRadius: radii.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundPanel,
-    paddingHorizontal: 2,
-    paddingTop: 1,
-    paddingBottom: 2,
+    width: '100%',
+    minHeight: 61,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.controlBorder,
+    backgroundColor: 'rgba(5,5,8,0.9)',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 0,
+    gap: 4,
+    minHeight: touchTargets.min,
+    paddingRight: 4,
   },
   iconButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 4,
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
   },
-  iconButtonActive: {
-    backgroundColor: colors.accentGreenMuted,
+  textControl: {
+    minWidth: 42,
+    width: undefined,
+    height: touchTargets.min,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
   },
-  iconButtonDisabled: {
-    opacity: 0.35,
-  },
-  speedLabel: {
-    ...typography.micro,
-    color: colors.accentGreen,
-    fontWeight: '700',
-    minWidth: 20,
-  },
-  intervalLabel: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    marginRight: 2,
+  textControlLabel: {
+    fontFamily: typography.option.fontFamily,
+    fontSize: 11,
+    fontWeight: '500',
+    color: ICON_COLOR,
   },
   progress: {
-    ...typography.micro,
-    color: colors.textPrimary,
+    fontFamily: typography.option.fontFamily,
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#6B7280',
     fontVariant: ['tabular-nums'],
-    flexGrow: 1,
+    paddingHorizontal: 8,
     textAlign: 'center',
-    fontWeight: '600',
-    minWidth: 56,
   },
-  modeLine: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    fontSize: 9,
-    paddingHorizontal: 4,
+  separator: {
+    width: StyleSheet.hairlineWidth,
+    height: 24,
+    marginHorizontal: 2,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignSelf: 'center',
   },
-  hiddenWrap: {
-    position: 'absolute',
-    left: spacing.sm,
+  disabled: {
+    opacity: 0.35,
+  },
+  disabledKeepVisible: {
+    opacity: 0.55,
+  },
+  hiddenBar: {
+    width: '100%',
     flexDirection: 'row',
-    gap: spacing.sm,
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.controlBorder,
+    backgroundColor: 'rgba(5,5,8,0.9)',
   },
   showButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundPanel,
+    gap: 6,
+    minHeight: touchTargets.min,
+    paddingHorizontal: 14,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255,255,255,0.04)',
   },
   showText: {
-    ...typography.caption,
-    color: colors.accentGreen,
-    fontWeight: '700',
-    fontSize: 11,
+    fontFamily: typography.option.fontFamily,
+    fontSize: 12,
+    fontWeight: '600',
+    color: ICON_COLOR,
   },
   exitText: {
-    ...typography.caption,
-    color: colors.textSecondary,
+    fontFamily: typography.option.fontFamily,
+    fontSize: 12,
     fontWeight: '600',
-    fontSize: 11,
+    color: ICON_MUTED,
   },
 });

@@ -4,6 +4,7 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-android-smoke/
 web-build/
 expo-env.d.ts
 
@@ -33,9 +34,10 @@ auth.json
 service-account*.json
 
 
-# OS / debug
+# OS / debug / IDE
 .DS_Store
 Thumbs.db
+.idea/
 npm-debug.*
 yarn-debug.*
 yarn-error.*

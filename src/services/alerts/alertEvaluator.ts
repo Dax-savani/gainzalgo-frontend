@@ -7,7 +7,7 @@ import {
   shouldDeliverSignal,
 } from '../../utils/alertDeduplication';
 import {
-  demoEmaSignalEngine,
+  demoSmaSignalEngine,
   filterSignalsBySide,
 } from '../../utils/signalEngine';
 
@@ -32,7 +32,7 @@ export interface EvaluationResult {
 
 export function evaluateAlertRules(input: EvaluationInput): EvaluationResult {
   const closed = input.candles.filter((candle) => candle.isClosed !== false);
-  const signals = demoEmaSignalEngine.detectSignals(closed, input.timeframe);
+  const signals = demoSmaSignalEngine.detectSignals(closed, input.timeframe);
   const matched: EvaluationResult['matched'] = [];
   const deliverable: EvaluationResult['deliverable'] = [];
   let recent = [...input.recentEventIds];

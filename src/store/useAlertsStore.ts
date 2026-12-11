@@ -10,19 +10,33 @@ import {
   type AlertsConfig,
   type AlertsTabId,
   type DestinationKind,
-  type DestinationRecord,
   type EmailDestinationConfig,
 } from '../types/alerts';
 import type { ChartTimeframe } from '../types/chart';
-import type { AlertSignalFilter } from '../types/signals';
+import { DEMO_STRATEGY_ID, type AlertSignalFilter } from '../types/signals';
 import {
   deleteDestinationSecret,
   loadAlertsPublicState,
   saveAlertsPublicState,
   saveDestinationSecret,
 } from '../services/alerts/alertPersistence';
-import { maskDestinationUrl } from '../utils/alertValidation';
-import { mergeRemoteEmailStatus } from '../utils/emailDraftMerge';
+import { validateAlertDraftForSave } from '../utils/alertPresentation';
+import { draftOnlyDestinationIds } from '../utils/alertDestinationSecrets';
+import {
+  commitAddDestination,
+  commitRemoveDestination,
+  commitSaveDraft,
+} from '../utils/alertsStoreIntegrity';
+import {
+  mergeRemoteEmailStatus,
+  shouldApplyRemoteEmailStatus,
+} from '../utils/emailDraftMerge';
+import {
+  clearIfCurrentNotice,
+  createTransientNotice,
+  type TransientNotice,
+  type TransientNoticeKind,
+} from '../utils/transientNotice';
 
 function cloneConfig(config: AlertsConfig): AlertsConfig {
   return JSON.parse(JSON.stringify(config)) as AlertsConfig;
@@ -46,16 +60,24 @@ interface AlertsStore {
   recentEvents: AlertEventRecord[];
   lastEvaluated: Record<string, number>;
   recentEventIds: string[];
-  notice: string | null;
+  /** Transient toast payload — never persisted across restarts. */
+  notice: TransientNotice | null;
   /** True while the user is editing the Destinations email field. */
   emailEditActive: boolean;
+  /** Bumped on every draft mutation — used to avoid stale Save overwrites. */
+  configRevision: number;
+  /** Bumped on local email edits — stale remote polls with older epochs are ignored. */
+  emailSyncEpoch: number;
 
   hydrate: (timeframe?: ChartTimeframe) => Promise<void>;
   openPanel: (tab?: AlertsTabId) => void;
   requestClosePanel: () => void;
   forceClosePanel: () => void;
   setActiveTab: (tab: AlertsTabId) => void;
+  /** @deprecated Prefer showNotice for timed toasts. Still clears when null. */
   setNotice: (message: string | null) => void;
+  showNotice: (message: string, kind?: TransientNoticeKind) => void;
+  clearNoticeIfCurrent: (id: string) => void;
 
   updateDraftRule: (patch: Partial<AlertRule>) => void;
   setDraftSide: (side: AlertSignalFilter) => void;
@@ -75,6 +97,7 @@ interface AlertsStore {
     verifiedAt?: string | null;
     awaitingVerification?: boolean;
     confirmationAvailable?: boolean;
+    requestEpoch?: number;
   }) => void;
   addDestination: (
     kind: DestinationKind,
@@ -113,6 +136,8 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
   recentEventIds: [],
   notice: null,
   emailEditActive: false,
+  configRevision: 0,
+  emailSyncEpoch: 0,
 
   hydrate: async (timeframe = toAlertTimeframe(DEFAULT_TIMEFRAME)) => {
     const loaded = await loadAlertsPublicState(toAlertTimeframe(timeframe));
@@ -148,15 +173,38 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
 
   setActiveTab: (tab) => set({ activeTab: tab }),
 
-  setNotice: (message) => set({ notice: message }),
+  setNotice: (message) =>
+    set({
+      notice: message
+        ? createTransientNotice(message, 'info')
+        : null,
+    }),
+
+  showNotice: (message, kind = 'success') =>
+    set({ notice: createTransientNotice(message, kind) }),
+
+  clearNoticeIfCurrent: (id) =>
+    set((state) => ({
+      notice: clearIfCurrentNotice(state.notice, id),
+    })),
 
   updateDraftRule: (patch) => {
     const draft = cloneConfig(get().draft);
     if (draft.rules.length === 0) {
       draft.rules = [createDefaultAlertRule(toAlertTimeframe(DEFAULT_TIMEFRAME))];
     }
-    draft.rules[0] = { ...draft.rules[0], ...patch, symbol: 'BTCUSDT', displaySymbol: 'BTC/USDT', strategyId: 'demo-ema-9-21' };
-    set({ draft, dirty: !configsEqual(get().saved, draft) });
+    draft.rules[0] = {
+      ...draft.rules[0],
+      ...patch,
+      symbol: 'BTCUSDT',
+      displaySymbol: 'BTC/USDT',
+      strategyId: DEMO_STRATEGY_ID,
+    };
+    set({
+      draft,
+      dirty: !configsEqual(get().saved, draft),
+      configRevision: get().configRevision + 1,
+    });
   },
 
   setDraftSide: (side) => get().updateDraftRule({ side }),
@@ -172,24 +220,40 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
       ...draft.rules[0],
       channels: { ...draft.rules[0].channels, [channel]: enabled },
     };
-    set({ draft, dirty: !configsEqual(get().saved, draft) });
+    set({
+      draft,
+      dirty: !configsEqual(get().saved, draft),
+      configRevision: get().configRevision + 1,
+    });
   },
 
   removeDraftRule: () => {
     const draft = cloneConfig(get().draft);
     draft.rules = [];
-    set({ draft, dirty: !configsEqual(get().saved, draft) });
+    set({
+      draft,
+      dirty: !configsEqual(get().saved, draft),
+      configRevision: get().configRevision + 1,
+    });
   },
 
   ensureDraftRule: (timeframe) => {
     const draft = cloneConfig(get().draft);
     if (draft.rules.length === 0) {
       draft.rules = [createDefaultAlertRule(timeframe)];
-      set({ draft, dirty: !configsEqual(get().saved, draft) });
+      set({
+        draft,
+        dirty: !configsEqual(get().saved, draft),
+        configRevision: get().configRevision + 1,
+      });
     }
   },
 
-  beginEmailEdit: () => set({ emailEditActive: true }),
+  beginEmailEdit: () =>
+    set({
+      emailEditActive: true,
+      emailSyncEpoch: get().emailSyncEpoch + 1,
+    }),
 
   setDraftEmail: (address) => {
     const draft = cloneConfig(get().draft);
@@ -218,10 +282,23 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
       draft,
       dirty: !configsEqual(get().saved, draft),
       emailEditActive: true,
+      emailSyncEpoch: changed
+        ? get().emailSyncEpoch + 1
+        : get().emailSyncEpoch,
+      configRevision: get().configRevision + 1,
     });
   },
 
   applyRemoteEmailStatus: (status) => {
+    if (
+      !shouldApplyRemoteEmailStatus({
+        requestEpoch: status.requestEpoch,
+        currentEpoch: get().emailSyncEpoch,
+      })
+    ) {
+      return;
+    }
+
     const draft = cloneConfig(get().draft);
     const saved = cloneConfig(get().saved);
     const merged = mergeRemoteEmailStatus({
@@ -261,95 +338,129 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
 
   addDestination: async (kind, url) => {
     const id = `dest-${kind}-${Date.now()}`;
-    try {
-      const secretKey = await saveDestinationSecret(id, url);
-      const draft = cloneConfig(get().draft);
-      const record: DestinationRecord = {
-        id,
-        kind,
-        label: maskDestinationUrl(url),
-        createdAt: Date.now(),
-      };
-      draft.destinations = [
-        ...draft.destinations.filter((item) => item.kind !== kind),
-        record,
-      ];
-      draft.secretKeys = { ...draft.secretKeys, [id]: secretKey };
-      set({ draft, dirty: !configsEqual(get().saved, draft), error: null });
-      return { ok: true, message: 'Destination added to draft. Save to activate.' };
-    } catch {
-      return {
-        ok: false,
-        message: 'Unable to store destination secret securely.',
-      };
+    const state = get();
+    const result = await commitAddDestination({
+      kind,
+      url,
+      id,
+      saved: state.saved,
+      draft: state.draft,
+      secrets: {
+        save: saveDestinationSecret,
+        read: async () => null,
+        remove: deleteDestinationSecret,
+      },
+    });
+    if (!result.ok) {
+      return { ok: false, message: result.message };
     }
+    set({
+      draft: result.draft,
+      dirty: !configsEqual(state.saved, result.draft),
+      error: null,
+      configRevision: state.configRevision + 1,
+    });
+    return { ok: true, message: result.message };
   },
 
   removeDestination: async (id) => {
-    await deleteDestinationSecret(id);
-    const draft = cloneConfig(get().draft);
-    draft.destinations = draft.destinations.filter((item) => item.id !== id);
-    const { [id]: _removed, ...rest } = draft.secretKeys;
-    draft.secretKeys = rest;
-    // Also disable channels that no longer have destinations.
-    if (draft.rules[0]) {
-      const hasDiscord = draft.destinations.some((item) => item.kind === 'discord');
-      const hasWebhook = draft.destinations.some((item) => item.kind === 'webhook');
-      draft.rules[0] = {
-        ...draft.rules[0],
-        channels: {
-          ...draft.rules[0].channels,
-          discord: hasDiscord ? draft.rules[0].channels.discord : false,
-          webhook: hasWebhook ? draft.rules[0].channels.webhook : false,
-        },
-      };
-    }
-    set({ draft, dirty: !configsEqual(get().saved, draft) });
+    const state = get();
+    const draft = await commitRemoveDestination({
+      destinationId: id,
+      saved: state.saved,
+      draft: state.draft,
+      secrets: {
+        save: saveDestinationSecret,
+        read: async () => null,
+        remove: deleteDestinationSecret,
+      },
+    });
+    set({
+      draft,
+      dirty: !configsEqual(state.saved, draft),
+      configRevision: state.configRevision + 1,
+    });
   },
 
   saveDraft: async () => {
+    const revisionAtStart = get().configRevision;
+    const previousSaved = cloneConfig(get().saved);
     const draft = cloneConfig(get().draft);
     if (draft.rules.length > 1) {
       draft.rules = draft.rules.slice(0, 1);
     }
+    const hasEmail = Boolean(draft.email?.verified && draft.email.address);
+    const hasDiscord = draft.destinations.some((item) => item.kind === 'discord');
+    const hasWebhook = draft.destinations.some((item) => item.kind === 'webhook');
+    const validation = validateAlertDraftForSave({
+      draft,
+      hasEmail,
+      hasDiscord,
+      hasWebhook,
+    });
+    if (!validation.ok) {
+      set({
+        saving: false,
+        error: validation.message,
+        notice: createTransientNotice(validation.message, 'info'),
+      });
+      return { ok: false, message: validation.message };
+    }
     const { lastEvaluated, recentEventIds } = get();
     set({ saving: true, error: null });
-    try {
-      await saveAlertsPublicState({
-        version: 1,
-        saved: draft,
-        lastEvaluated,
-        recentEventIds,
-      });
-      set({
-        saved: cloneConfig(draft),
-        draft: cloneConfig(draft),
-        dirty: false,
-        saving: false,
-        notice: 'Alert configuration saved.',
-        closeConfirmOpen: false,
-        discardOpen: false,
-      });
-      return { ok: true, message: 'Alert configuration saved.' };
-    } catch {
+    const result = await commitSaveDraft({
+      revisionAtStart,
+      previousSaved,
+      draftToPersist: draft,
+      lastEvaluated,
+      recentEventIds,
+      publicStore: { save: saveAlertsPublicState },
+      secrets: {
+        save: saveDestinationSecret,
+        read: async () => null,
+        remove: deleteDestinationSecret,
+      },
+      getCurrentRevision: () => get().configRevision,
+      getCurrentDraft: () => get().draft,
+    });
+    if (!result.ok) {
       set({
         saving: false,
-        error: 'Unable to persist alert configuration.',
+        error: result.message,
+        notice: null,
       });
-      return { ok: false, message: 'Unable to persist alert configuration.' };
+      return { ok: false, message: result.message };
     }
+    set({
+      saved: result.saved,
+      draft: result.draft,
+      dirty: result.dirty,
+      saving: false,
+      notice: createTransientNotice(result.message, 'success'),
+      closeConfirmOpen: false,
+      discardOpen: false,
+      emailEditActive: false,
+    });
+    return { ok: true, message: result.message };
   },
 
   discardDraft: () => {
-    const saved = get().saved;
+    const state = get();
+    const orphanIds = draftOnlyDestinationIds(
+      state.draft.destinations.map((item) => item.id),
+      state.saved.destinations.map((item) => item.id),
+    );
+    void Promise.all(orphanIds.map((id) => deleteDestinationSecret(id)));
     set({
-      draft: cloneConfig(saved),
+      draft: cloneConfig(state.saved),
       dirty: false,
       discardOpen: false,
       closeConfirmOpen: false,
       notice: null,
       error: null,
       emailEditActive: false,
+      configRevision: state.configRevision + 1,
+      emailSyncEpoch: state.emailSyncEpoch + 1,
     });
   },
 
@@ -360,7 +471,10 @@ export const useAlertsStore = create<AlertsStore>((set, get) => ({
   pushEvent: (event) =>
     set((state) => ({
       recentEvents: [event, ...state.recentEvents].slice(0, 30),
-      notice: `${event.signal.side.toUpperCase()} · BTC/USDT · ${event.signal.timeframe}`,
+      notice: createTransientNotice(
+        `${event.signal.side.toUpperCase()} · BTC/USDT · ${event.signal.timeframe}`,
+        'event',
+      ),
     })),
 
   setEvaluationCursor: async (lastEvaluated, recentEventIds) => {

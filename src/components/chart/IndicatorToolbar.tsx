@@ -1,16 +1,10 @@
 import { useState } from 'react';
-import {
-  Linking,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Bell,
   CircleHelp,
   Eye,
+  EyeOff,
   MoreHorizontal,
   Settings,
   X,
@@ -21,38 +15,50 @@ import {
   iconSizes,
   radii,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
-import {
-  DEMO_STRATEGY_DISCLOSURE,
-  DEMO_STRATEGY_LABEL,
-} from '../../types/signals';
+import { DEMO_STRATEGY_LABEL } from '../../types/signals';
 
 interface IndicatorToolbarProps {
   onOpenAlerts?: () => void;
+  onOpenSettings?: () => void;
+  onOpenAbout?: () => void;
   visible?: boolean;
-  onClose?: () => void;
+  indicatorsVisible?: boolean;
+  onToggleIndicatorsVisible?: () => void;
+  onHide?: () => void;
+  /** Clears the overlaid OHLC block sitting above the toolbar. */
+  topOffset?: number;
 }
 
+/** Vertical-only expansion to ~48 height; no horizontal overlap between icons. */
+const ICON_HIT_SLOP = { top: 6, bottom: 6, left: 0, right: 0 } as const;
+
 /**
- * Compact indicator chrome. Active strategy is EMA 9/21 (not proprietary V2 Alpha).
+ * Compact chart-relative MA 20/44 indicator chrome (not proprietary V2 Alpha).
  */
 export function IndicatorToolbar({
   onOpenAlerts,
+  onOpenSettings,
+  onOpenAbout,
   visible = true,
-  onClose,
+  indicatorsVisible = true,
+  onToggleIndicatorsVisible,
+  onHide,
+  topOffset = spacing[8],
 }: IndicatorToolbarProps) {
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
 
-  if (!visible || hidden) {
+  if (!visible) {
     return null;
   }
 
   return (
     <>
       <View
-        style={styles.root}
+        style={[styles.root, { top: Math.max(spacing[8], topOffset) }]}
+        pointerEvents="box-none"
         accessibilityRole="summary"
         accessibilityLabel={`${DEMO_STRATEGY_LABEL} indicator toolbar`}
       >
@@ -62,91 +68,154 @@ export function IndicatorToolbar({
             <Text style={styles.product} numberOfLines={1}>
               {DEMO_STRATEGY_LABEL}
             </Text>
-            <Pressable
-              onPress={() => setInfoOpen(true)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Strategy information"
-            >
-              <CircleHelp color={colors.textSecondary} size={iconSizes.xs} />
-            </Pressable>
           </View>
 
           <View style={styles.right}>
-            <Eye color={colors.textSecondary} size={iconSizes.sm} strokeWidth={2} />
-            <Settings
-              color={colors.textSecondary}
-              size={iconSizes.sm}
-              strokeWidth={2}
-            />
             <Pressable
-              onPress={() => {
-                setHidden(true);
-                onClose?.();
-              }}
-              hitSlop={6}
+              onPress={onToggleIndicatorsVisible}
+              disabled={!onToggleIndicatorsVisible}
+              style={styles.iconHit}
+              hitSlop={ICON_HIT_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Hide indicator toolbar"
+              accessibilityLabel={
+                indicatorsVisible ? 'Hide indicator signals' : 'Show indicator signals'
+              }
+              accessibilityState={{
+                disabled: !onToggleIndicatorsVisible,
+                selected: indicatorsVisible,
+              }}
             >
-              <X color={colors.textSecondary} size={iconSizes.sm} strokeWidth={2} />
+              {indicatorsVisible ? (
+                <Eye color={colors.textMuted} size={iconSizes.sm} strokeWidth={2} />
+              ) : (
+                <EyeOff color={colors.textMuted} size={iconSizes.sm} strokeWidth={2} />
+              )}
             </Pressable>
+
+            <Pressable
+              onPress={onOpenSettings}
+              disabled={!onOpenSettings}
+              style={styles.iconHit}
+              hitSlop={ICON_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Open indicator settings"
+              accessibilityState={{ disabled: !onOpenSettings }}
+            >
+              <Settings color={colors.textMuted} size={iconSizes.sm} strokeWidth={2} />
+            </Pressable>
+
             <Pressable
               onPress={onOpenAlerts}
               disabled={!onOpenAlerts}
+              style={styles.iconHit}
+              hitSlop={ICON_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel="Open alerts"
-              hitSlop={8}
+              accessibilityState={{ disabled: !onOpenAlerts }}
             >
               <Bell
-                color={onOpenAlerts ? colors.textPrimary : colors.textSecondary}
+                color={onOpenAlerts ? colors.textPrimary : colors.textMuted}
                 size={iconSizes.sm}
                 strokeWidth={2}
               />
             </Pressable>
-            <MoreHorizontal
-              color={colors.textSecondary}
-              size={iconSizes.sm}
-              strokeWidth={2}
-            />
+
+            <Pressable
+              onPress={() => setOverflowOpen(true)}
+              style={styles.iconHit}
+              hitSlop={ICON_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Indicator options"
+            >
+              <MoreHorizontal
+                color={colors.textMuted}
+                size={iconSizes.sm}
+                strokeWidth={2}
+              />
+            </Pressable>
           </View>
         </View>
       </View>
 
       <Modal
         transparent
-        visible={infoOpen}
+        visible={overflowOpen}
         animationType="fade"
-        onRequestClose={() => setInfoOpen(false)}
+        onRequestClose={() => setOverflowOpen(false)}
       >
-        <Pressable style={styles.infoBackdrop} onPress={() => setInfoOpen(false)}>
-          <View style={styles.infoCard}>
-            <Text style={styles.infoTitle}>Strategy</Text>
-            <Text style={styles.infoBody}>{DEMO_STRATEGY_DISCLOSURE}</Text>
-            <Text style={styles.infoBody}>
-              BUY when EMA(9) crosses above EMA(21). SELL when EMA(9) crosses
-              below EMA(21). Evaluation uses completed Binance candles only.
-            </Text>
-            <Text style={styles.infoBody}>
-              Charts powered by TradingView Lightweight Charts™ (Apache-2.0).
-            </Text>
+        <Pressable
+          style={styles.overflowBackdrop}
+          onPress={() => setOverflowOpen(false)}
+        >
+          <View style={styles.overflowMenu}>
             <Pressable
+              style={styles.overflowItem}
+              disabled={!onToggleIndicatorsVisible}
               onPress={() => {
-                void Linking.openURL('https://www.tradingview.com/');
+                setOverflowOpen(false);
+                onToggleIndicatorsVisible?.();
               }}
-              accessibilityRole="link"
-              accessibilityLabel="TradingView website"
-              accessibilityHint="Opens tradingview.com in the browser"
+              accessibilityRole="button"
+              accessibilityLabel={indicatorsVisible ? 'Hide signals' : 'Show signals'}
             >
-              <Text style={styles.attributionLink}>
-                TradingView — tradingview.com
+              {indicatorsVisible ? (
+                <EyeOff color={colors.textPrimary} size={iconSizes.sm} />
+              ) : (
+                <Eye color={colors.textPrimary} size={iconSizes.sm} />
+              )}
+              <Text style={styles.overflowText}>
+                {indicatorsVisible ? 'Hide signals' : 'Show signals'}
               </Text>
             </Pressable>
+            <View style={styles.overflowDivider} />
             <Pressable
-              style={styles.infoClose}
-              onPress={() => setInfoOpen(false)}
+              style={styles.overflowItem}
+              disabled={!onHide}
+              onPress={() => {
+                setOverflowOpen(false);
+                onHide?.();
+              }}
               accessibilityRole="button"
+              accessibilityLabel="Hide indicator toolbar"
+              accessibilityState={{ disabled: !onHide }}
             >
-              <Text style={styles.infoCloseText}>Close</Text>
+              <X
+                color={onHide ? colors.textPrimary : colors.textMuted}
+                size={iconSizes.sm}
+              />
+              <Text
+                style={[
+                  styles.overflowText,
+                  !onHide && styles.overflowTextDisabled,
+                ]}
+              >
+                Hide toolbar
+              </Text>
+            </Pressable>
+            <View style={styles.overflowDivider} />
+            <Pressable
+              style={styles.overflowItem}
+              disabled={!onOpenAbout}
+              onPress={() => {
+                setOverflowOpen(false);
+                onOpenAbout?.();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="About"
+              accessibilityState={{ disabled: !onOpenAbout }}
+            >
+              <CircleHelp
+                color={onOpenAbout ? colors.textPrimary : colors.textMuted}
+                size={iconSizes.sm}
+              />
+              <Text
+                style={[
+                  styles.overflowText,
+                  !onOpenAbout && styles.overflowTextDisabled,
+                ]}
+              >
+                About
+              </Text>
             </Pressable>
           </View>
         </Pressable>
@@ -157,88 +226,85 @@ export function IndicatorToolbar({
 
 const styles = StyleSheet.create({
   root: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    backgroundColor: colors.backgroundMain,
+    position: 'absolute',
+    left: spacing[8],
+    right: spacing[8],
+    zIndex: 4,
   },
   bar: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 28,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundPanel,
-    gap: spacing.sm,
+    gap: spacing[2],
+    minHeight: touchTargets.min,
+    backgroundColor: 'transparent',
   },
   left: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     minWidth: 0,
     flexShrink: 1,
+    paddingRight: spacing[2],
   },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 99,
-    backgroundColor: colors.accentGreen,
+    backgroundColor: colors.accentPrimary,
   },
   product: {
-    ...typography.caption,
-    color: colors.textPrimary,
+    fontFamily: typography.compact.fontFamily,
     fontSize: 11,
+    lineHeight: 16.5,
     fontWeight: '600',
+    color: colors.textPrimary,
     flexShrink: 1,
   },
   right: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
     flexShrink: 0,
   },
-  infoBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlayStrong,
+  iconHit: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
   },
-  infoCard: {
-    borderRadius: radii.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundSecondary,
-    padding: spacing.md,
-    gap: spacing.sm,
+  overflowBackdrop: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-start',
+    paddingTop: 120,
+    paddingHorizontal: spacing[16],
   },
-  infoTitle: {
-    ...typography.title,
+  overflowMenu: {
+    alignSelf: 'flex-start',
+    minWidth: 200,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.controlBorder,
+    backgroundColor: colors.popupBackground,
+    overflow: 'hidden',
+  },
+  overflowItem: {
+    minHeight: touchTargets.min,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[8],
+    paddingHorizontal: spacing[12],
+  },
+  overflowDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.controlBorder,
+  },
+  overflowText: {
+    ...typography.label,
     color: colors.textPrimary,
   },
-  infoBody: {
-    ...typography.caption,
-    color: colors.textSecondary,
-    lineHeight: 16,
-  },
-  attributionLink: {
-    ...typography.caption,
-    color: colors.accentGreen,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  infoClose: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radii.xs,
-    backgroundColor: colors.accentGreen,
-  },
-  infoCloseText: {
-    ...typography.label,
-    color: colors.textOnAccent,
-    fontWeight: '700',
+  overflowTextDisabled: {
+    color: colors.textMuted,
   },
 });

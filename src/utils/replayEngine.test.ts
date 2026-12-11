@@ -14,7 +14,10 @@ import {
   isReplayIntervalSupported,
   prepareHistoricalCandles,
   requiresAggregateTradeMode,
+  canStepBackward,
+  jumpToHistoricalEnd,
   skipForward,
+  stepBackward,
   stepForward,
   visibleCandlesFromPosition,
 } from './replayEngine';
@@ -232,5 +235,49 @@ describe('replayEngine', () => {
     );
     live[0].close = 999;
     assert.notEqual(snapshot!.candles[0].close, 999);
+  });
+
+  it('steps backward by step size and never before the session start', () => {
+    assert.equal(stepBackward(5, 2, 1), 4);
+    assert.equal(stepBackward(5, 2, 3), 2);
+    assert.equal(stepBackward(2, 2, 1), 2);
+    assert.equal(canStepBackward(2, 2), false);
+    assert.equal(canStepBackward(3, 2), true);
+  });
+
+  it('recalculates visible candles correctly after stepping backward', () => {
+    const candles = [candle(100), candle(200), candle(300), candle(400)];
+    const snapshot = createReplaySnapshot(candles, '15m', 100);
+    assert.ok(snapshot);
+    const min = initialPosition(snapshot!);
+    let position = stepForward(min, snapshot!.candles.length, 2);
+    assert.deepEqual(
+      visibleCandlesFromPosition(snapshot!, position).map((item) => item.time),
+      [100, 200, 300],
+    );
+    position = stepBackward(position, min, 1);
+    assert.deepEqual(
+      visibleCandlesFromPosition(snapshot!, position).map((item) => item.time),
+      [100, 200],
+    );
+    assert.equal(
+      visibleCandlesFromPosition(snapshot!, position).some(
+        (item) => item.time === 300,
+      ),
+      false,
+    );
+  });
+
+  it('jumps to the historical end without exceeding snapshot length', () => {
+    const candles = buildSeries(20);
+    const snapshot = createReplaySnapshot(candles, '15m', candles[5].time);
+    assert.ok(snapshot);
+    const end = jumpToHistoricalEnd(snapshot!.candles.length);
+    assert.equal(end, snapshot!.candles.length);
+    assert.equal(hasRemaining(end, snapshot!.candles.length), false);
+    assert.equal(
+      visibleCandlesFromPosition(snapshot!, end).at(-1)?.time,
+      snapshot!.candles.at(-1)?.time,
+    );
   });
 });

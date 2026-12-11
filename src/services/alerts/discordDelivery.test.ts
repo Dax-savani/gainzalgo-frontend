@@ -3,14 +3,14 @@ import { describe, it } from 'node:test';
 
 import type { DemoSignal } from '../../types/signals';
 import { sendDiscordAlert } from './discordDelivery';
-import { sendGenericWebhook } from './webhookDelivery';
+import { buildWebhookPayload, sendGenericWebhook } from './webhookDelivery';
 
 const signal: DemoSignal = {
   side: 'buy',
   symbol: 'BTCUSDT',
   timeframe: '15m',
-  strategyId: 'demo-ema-9-21',
-  strategyLabel: 'Demo EMA 9/21 strategy — not GainzAlgo V2 Alpha',
+  strategyId: 'sma_20_44',
+  strategyLabel: 'MA 20/44',
   candleTime: 100,
   signalPrice: 42000,
   generatedAt: 1,
@@ -53,5 +53,12 @@ describe('alert delivery mocks', () => {
     });
     assert.equal(failed.ok, false);
     assert.equal(failed.status, 'failed');
+  });
+
+  it('builds a webhook payload with SMA 20/44 wording and the signal strategy id', () => {
+    const payload = buildWebhookPayload(signal, 'e1');
+    assert.equal(payload.strategy, 'sma_20_44');
+    assert.equal(payload.strategyLabel, 'SMA 20/44');
+    assert.equal(payload.isDemoStrategy, true);
   });
 });

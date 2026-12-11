@@ -18,6 +18,8 @@ export interface TradeReplaySession {
   timeframeSeconds: number;
   /** Completed candles visible at session start (includes selected start bar). */
   baseCandles: Candle[];
+  /** Immutable copy of the session-start base (rewind rebuild source). */
+  startBaseCandles: Candle[];
   /** Fixed exclusive end of Replay market time (ms). */
   endTimeMs: number;
   /** Market time cursor (ms) — trades at/before this are eligible. */
@@ -47,10 +49,12 @@ export function createTradeReplaySession(options: {
   const timeframeSeconds = TIMEFRAME_SECONDS[options.timeframe];
   const startMs = (options.startCandleTimeSec + timeframeSeconds) * 1000;
 
+  const baseCandles = options.baseCandles.map((candle) => ({ ...candle }));
   return {
     timeframe: options.timeframe,
     timeframeSeconds,
-    baseCandles: options.baseCandles.map((candle) => ({ ...candle })),
+    baseCandles,
+    startBaseCandles: baseCandles.map((candle) => ({ ...candle })),
     endTimeMs: Math.max(options.endTimeMs, startMs),
     marketTimeMs: startMs - 1,
     cursor: 0,
@@ -211,6 +215,80 @@ export function stepMarketWindow(
  * Skip to the next chart candle boundary after the current forming/open candle.
  * Processes all trades required to close the current forming candle.
  */
+/**
+ * Visible completed+forming candle count for trade-mode progress UI.
+ */
+export function tradeVisibleCandleCount(session: TradeReplaySession): number {
+  return visibleCandlesFromTradeSession(session).length;
+}
+
+export function canStepBackTradeSession(session: TradeReplaySession): boolean {
+  return (
+    session.formingCandle != null ||
+    session.baseCandles.length > session.startBaseCandles.length
+  );
+}
+
+/**
+ * Rewind trade Replay by one chart candle.
+ * Rebuilds from the immutable start base + loaded trades up to target count.
+ */
+export function stepBackOneCandle(
+  session: TradeReplaySession,
+): TradeReplaySession {
+  if (!canStepBackTradeSession(session)) {
+    return session;
+  }
+
+  const currentCount = tradeVisibleCandleCount(session);
+  const floor = session.startBaseCandles.length;
+  const targetCount = Math.max(floor, currentCount - 1);
+
+  let next = createTradeReplaySession({
+    timeframe: session.timeframe,
+    baseCandles: session.startBaseCandles,
+    startCandleTimeSec:
+      session.startBaseCandles[session.startBaseCandles.length - 1]?.time ?? 0,
+    endTimeMs: session.endTimeMs,
+    trades: session.trades,
+  });
+
+  let guard = 0;
+  while (tradeVisibleCandleCount(next) < targetCount && guard < 100000) {
+    guard += 1;
+    const before = tradeVisibleCandleCount(next);
+    next = skipToNextCandleBoundary(next);
+    if (tradeVisibleCandleCount(next) === before) {
+      break;
+    }
+  }
+  return { ...next, reachedEnd: false };
+}
+
+/**
+ * Advance trade session until loaded trades / endTimeMs are exhausted.
+ */
+export function jumpTradeSessionToEnd(
+  session: TradeReplaySession,
+): TradeReplaySession {
+  let next = session;
+  let guard = 0;
+  while (!next.reachedEnd && guard < 100000) {
+    guard += 1;
+    const beforeCount = next.processedCount;
+    const beforeCursor = next.cursor;
+    next = skipToNextCandleBoundary(next);
+    if (
+      next.processedCount === beforeCount &&
+      next.cursor === beforeCursor &&
+      (next.cursor >= next.trades.length || next.reachedEnd)
+    ) {
+      break;
+    }
+  }
+  return { ...next, reachedEnd: true };
+}
+
 export function skipToNextCandleBoundary(
   session: TradeReplaySession,
 ): TradeReplaySession {

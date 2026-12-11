@@ -5,9 +5,19 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
+import { chartBackgroundAsset } from '../../constants/chartBackgroundAsset';
+import { chartAppearance } from '../../constants/chartAppearance';
 import { colors, spacing, typography } from '../../constants/theme';
 import type {
   ChartDataViewMode,
@@ -24,46 +34,44 @@ interface TradingChartProps {
   errorMessage?: string | null;
   onRetry?: () => void;
   onCrosshairCandle?: (candle: Candle | null) => void;
+  onCrosshairPoint?: (payload: {
+    time: number | null;
+    price: number | null;
+  }) => void;
   onSelectedCandle?: (candle: Candle | null) => void;
+  onChartClick?: (payload: {
+    time: number | null;
+    price: number | null;
+    candle: Candle | null;
+  }) => void;
+  onDrawingHit?: (payload: {
+    id: string | null;
+    time: number | null;
+    price: number | null;
+  }) => void;
+  onFreehandPoint?: (payload: {
+    time: number | null;
+    price: number | null;
+    phase: 'start' | 'move' | 'end';
+  }) => void;
+  onDrawingPointer?: (payload: {
+    phase: 'start' | 'move' | 'end' | 'cancel';
+    time: number | null;
+    price: number | null;
+    target: 'empty' | 'body' | 'handle';
+    drawingId: string | null;
+    handleIndex: 0 | 1 | null;
+    moved: boolean;
+  }) => void;
+  onDrawingsRenderStatus?: (payload: {
+    unresolved: number;
+    rendered: number;
+    total: number;
+  }) => void;
   onHandleChange?: (handle: TradingChartHandle | null) => void;
-}
-
-function statusLabel(status: MarketUiStatus): string {
-  switch (status) {
-    case 'loading':
-      return 'LOADING';
-    case 'connecting':
-      return 'CONNECTING';
-    case 'live':
-      return 'LIVE';
-    case 'replay':
-      return 'REPLAY';
-    case 'reconnecting':
-      return 'RECONNECTING';
-    case 'disconnected':
-      return 'DISCONNECTED';
-    case 'unavailable':
-      return 'DATA UNAVAILABLE';
-    default:
-      return 'DISCONNECTED';
-  }
-}
-
-function statusColor(status: MarketUiStatus): string {
-  switch (status) {
-    case 'live':
-    case 'replay':
-      return colors.accentGreen;
-    case 'loading':
-    case 'connecting':
-    case 'reconnecting':
-      return colors.textSecondary;
-    case 'disconnected':
-    case 'unavailable':
-      return colors.candleBearish;
-    default:
-      return colors.textSecondary;
-  }
+  /** Native fallback texture opacity (WebView CSS texture remains primary). */
+  backgroundOpacity?: number;
+  children?: ReactNode;
 }
 
 export const TradingChart = forwardRef<TradingChartHandle, TradingChartProps>(
@@ -75,8 +83,16 @@ export const TradingChart = forwardRef<TradingChartHandle, TradingChartProps>(
       errorMessage,
       onRetry,
       onCrosshairCandle,
+      onCrosshairPoint,
       onSelectedCandle,
+      onChartClick,
+      onDrawingHit,
+      onFreehandPoint,
+      onDrawingPointer,
+      onDrawingsRenderStatus,
       onHandleChange,
+      backgroundOpacity = chartAppearance.backgroundOpacity,
+      children,
     },
     ref,
   ) {
@@ -94,6 +110,18 @@ export const TradingChart = forwardRef<TradingChartHandle, TradingChartProps>(
         setSelectionMarker: (time) => chartRef.current?.setSelectionMarker(time),
         setSignalMarkers: (markers) =>
           chartRef.current?.setSignalMarkers(markers),
+        setMaSeries: (series) => chartRef.current?.setMaSeries(series),
+        setChartType: (chartType) => chartRef.current?.setChartType(chartType),
+        applyAppearance: (appearance) =>
+          chartRef.current?.applyAppearance(appearance),
+        setDrawings: (drawings) => chartRef.current?.setDrawings(drawings),
+        setDrawingSelection: (selectedId, preview) =>
+          chartRef.current?.setDrawingSelection(selectedId, preview),
+        hitTestDrawing: (time, price) =>
+          chartRef.current?.hitTestDrawing(time, price),
+        setDrawingMode: (mode) => chartRef.current?.setDrawingMode(mode),
+        setCursorMode: (mode) => chartRef.current?.setCursorMode(mode),
+        resetPriceScale: () => chartRef.current?.resetPriceScale(),
       }),
       [],
     );
@@ -117,31 +145,48 @@ export const TradingChart = forwardRef<TradingChartHandle, TradingChartProps>(
 
     return (
       <View style={styles.root}>
-        <ChartWebView
-          ref={chartRef}
-          candles={candles}
-          timeframe={timeframe}
-          onReady={handleReady}
-          onError={handleError}
-          onCrosshairCandle={onCrosshairCandle}
-          onSelectedCandle={onSelectedCandle}
-        />
-
-        <View style={styles.statusBadge} pointerEvents="none">
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: statusColor(uiStatus) },
-            ]}
+        {/*
+          Native texture fallback behind the WebView. Prefer View + Image over
+          deprecated ImageBackground. Primary Android texture remains the
+          WebView CSS data-URI (canvas stays transparent).
+        */}
+        <View
+          style={[styles.background, { opacity: backgroundOpacity }]}
+          pointerEvents="none"
+        >
+          <Image
+            source={chartBackgroundAsset}
+            style={styles.backgroundImage}
+            resizeMode={chartAppearance.backgroundFit}
+            accessibilityIgnoresInvertColors
           />
-          <Text style={[styles.statusText, { color: statusColor(uiStatus) }]}>
-            {statusLabel(uiStatus)}
-          </Text>
+        </View>
+        <View style={styles.chartLayer}>
+          <ChartWebView
+            ref={chartRef}
+            candles={candles}
+            timeframe={timeframe}
+            onReady={handleReady}
+            onError={handleError}
+            onCrosshairCandle={onCrosshairCandle}
+            onCrosshairPoint={onCrosshairPoint}
+            onSelectedCandle={onSelectedCandle}
+            onChartClick={onChartClick}
+            onDrawingHit={onDrawingHit}
+            onFreehandPoint={onFreehandPoint}
+            onDrawingPointer={onDrawingPointer}
+            onDrawingsRenderStatus={onDrawingsRenderStatus}
+          />
+        </View>
+
+        {/* Chart-relative overlays (indicator toolbar / watermark) — must not cover full gestures if box-none */}
+        <View style={styles.overlayLayer} pointerEvents="box-none">
+          {children}
         </View>
 
         {showLoadingOverlay ? (
           <View style={styles.loadingOverlay} pointerEvents="none">
-            <ActivityIndicator color={colors.accentGreen} />
+            <ActivityIndicator color={colors.accentPrimary} />
             <Text style={styles.loadingText}>Loading BTC/USDT…</Text>
           </View>
         ) : null}
@@ -164,43 +209,34 @@ export const TradingChart = forwardRef<TradingChartHandle, TradingChartProps>(
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.backgroundMain,
+    backgroundColor: chartAppearance.background,
   },
-  statusBadge: {
-    position: 'absolute',
-    top: spacing.sm,
-    left: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: 'rgba(21, 21, 21, 0.92)',
+  background: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 99,
+  backgroundImage: {
+    ...StyleSheet.absoluteFill,
+    width: '100%',
+    height: '100%',
   },
-  statusText: {
-    ...typography.caption,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+  chartLayer: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  overlayLayer: {
+    ...StyleSheet.absoluteFill,
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    backgroundColor: 'rgba(12, 12, 14, 0.45)',
+    backgroundColor: 'rgba(10, 10, 13, 0.45)',
   },
   loadingText: {
     ...typography.caption,
-    color: colors.textSecondary,
+    color: colors.textMuted,
   },
   errorBanner: {
     position: 'absolute',
@@ -227,7 +263,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
   },
   retryText: {
     ...typography.caption,

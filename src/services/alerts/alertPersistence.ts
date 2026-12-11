@@ -5,99 +5,17 @@ import { DEFAULT_TIMEFRAME } from '../../constants/market';
 import {
   createEmptyAlertsConfig,
   toAlertTimeframe,
-  type AlertRule,
-  type AlertsConfig,
   type AlertsPersistedPublic,
-  type DestinationKind,
 } from '../../types/alerts';
 import type { ChartTimeframe } from '../../types/chart';
-import { isChartTimeframe } from '../../types/chart';
-import type { AlertSignalFilter } from '../../types/signals';
-
-const PUBLIC_KEY = 'gainzalgo.alerts.v1';
-const SECRET_PREFIX = 'gainzalgo.alert.dest.';
+import { parseAlertsConfig } from './alertConfigParse';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function parseConfig(value: unknown, fallbackTf: ChartTimeframe): AlertsConfig {
-  if (!isRecord(value) || value.version !== 1) {
-    return createEmptyAlertsConfig(fallbackTf);
-  }
-  const rules = Array.isArray(value.rules) ? value.rules : [];
-  const normalizedRules: AlertRule[] = rules
-    .filter(isRecord)
-    .map((rule, index) => {
-      const timeframe =
-        typeof rule.timeframe === 'string' && isChartTimeframe(rule.timeframe)
-          ? rule.timeframe
-          : toAlertTimeframe(fallbackTf);
-      const side: AlertSignalFilter =
-        rule.side === 'buy' || rule.side === 'sell' || rule.side === 'both'
-          ? rule.side
-          : 'both';
-      const channels = isRecord(rule.channels) ? rule.channels : {};
-      return {
-        id: typeof rule.id === 'string' ? rule.id : `rule-${index}`,
-        symbol: 'BTCUSDT' as const,
-        displaySymbol: 'BTC/USDT' as const,
-        timeframe,
-        strategyId: 'demo-ema-9-21' as const,
-        side,
-        channels: {
-          email: channels.email === true,
-          discord: channels.discord === true,
-          webhook: channels.webhook === true,
-        },
-      };
-    })
-    // Single-pair demo: keep at most one BTC/USDT rule.
-    .slice(0, 1);
-
-  const destinations = Array.isArray(value.destinations)
-    ? value.destinations
-        .filter(isRecord)
-        .map((item, index) => ({
-          id: typeof item.id === 'string' ? item.id : `dest-${index}`,
-          kind:
-            item.kind === 'discord' || item.kind === 'webhook'
-              ? (item.kind as DestinationKind)
-              : ('webhook' as DestinationKind),
-          label: typeof item.label === 'string' ? item.label : 'destination',
-          createdAt:
-            typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
-        }))
-    : [];
-
-  const email =
-    isRecord(value.email) && typeof value.email.address === 'string'
-      ? {
-          address: value.email.address,
-          verified: false,
-          confirmationAvailable: false,
-        }
-      : null;
-
-  const secretKeys = isRecord(value.secretKeys)
-    ? Object.fromEntries(
-        Object.entries(value.secretKeys).filter(
-          (entry): entry is [string, string] => typeof entry[1] === 'string',
-        ),
-      )
-    : {};
-
-  return {
-    version: 1,
-    rules:
-      normalizedRules.length > 0
-        ? normalizedRules
-        : createEmptyAlertsConfig(toAlertTimeframe(fallbackTf)).rules,
-    destinations,
-    email,
-    secretKeys,
-  };
-}
+const PUBLIC_KEY = 'gainzalgo.alerts.v1';
+const SECRET_PREFIX = 'gainzalgo.alert.dest.';
 
 export async function loadAlertsPublicState(
   fallbackTf: ChartTimeframe = toAlertTimeframe(DEFAULT_TIMEFRAME),
@@ -133,12 +51,25 @@ export async function loadAlertsPublicState(
           (item): item is string => typeof item === 'string',
         )
       : [];
-    return {
+    const { config, migratedLegacyStrategy } = parseAlertsConfig(
+      parsed.saved,
+      fallbackTf,
+    );
+    const state: AlertsPersistedPublic = {
       version: 1,
-      saved: parseConfig(parsed.saved, fallbackTf),
-      lastEvaluated,
+      saved: config,
+      // Legacy EMA cursors do not apply to SMA 20/44 candles — start clean.
+      lastEvaluated: migratedLegacyStrategy ? {} : lastEvaluated,
       recentEventIds,
     };
+    if (migratedLegacyStrategy) {
+      try {
+        await saveAlertsPublicState(state);
+      } catch {
+        // Non-fatal — migration re-runs on next load until a save succeeds.
+      }
+    }
+    return state;
   } catch {
     return {
       version: 1,

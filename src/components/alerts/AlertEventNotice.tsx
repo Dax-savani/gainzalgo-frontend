@@ -1,76 +1,97 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { CheckCircle2, Info, Megaphone } from 'lucide-react-native';
 
-import { colors, radii, spacing, typography } from '../../constants/theme';
-import type { AlertEventRecord } from '../../types/alerts';
-import { DEMO_STRATEGY_LABEL } from '../../types/signals';
+import { colors, iconSizes, spacing, typography } from '../../constants/theme';
+import type { TransientNoticeKind } from '../../utils/transientNotice';
 
 interface AlertEventNoticeProps {
-  event: AlertEventRecord | null;
-  notice?: string | null;
+  message: string;
+  kind?: TransientNoticeKind;
+  /** Distance from the bottom of the positioning parent. */
+  bottomOffset?: number;
 }
 
-export function AlertEventNotice({ event, notice }: AlertEventNoticeProps) {
-  if (!event && !notice) {
-    return null;
-  }
+/**
+ * Temporary toast for alert save / signal events.
+ * Positioned bottom-center so it does not collide with the EMA toolbar.
+ */
+export function AlertEventNotice({
+  message,
+  kind = 'success',
+  bottomOffset = spacing[12],
+}: AlertEventNoticeProps) {
+  const Icon = iconForKind(kind);
+  const accent = accentForKind(kind);
 
   return (
-    <View style={styles.root} pointerEvents="none">
-      {event ? (
-        <>
-          <Text style={styles.title}>
-            {event.signal.side.toUpperCase()} · BTC/USDT · {event.signal.timeframe}
-          </Text>
-          <Text style={styles.body}>
-            {event.signal.signalPrice} · {DEMO_STRATEGY_LABEL} · D
-            {statusLetter(event.delivery.discord)} W
-            {statusLetter(event.delivery.webhook)} E
-            {statusLetter(event.delivery.email)}
-          </Text>
-        </>
-      ) : (
-        <Text style={styles.title}>{notice}</Text>
-      )}
+    <View
+      style={[styles.root, { bottom: bottomOffset }]}
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      accessibilityRole="text"
+      accessibilityLabel={message}
+    >
+      <View style={[styles.toast, { borderColor: accent.border }]}>
+        <Icon color={accent.fg} size={iconSizes.sm} />
+        <Text style={[styles.message, { color: accent.fg }]}>{message}</Text>
+      </View>
     </View>
   );
 }
 
-function statusLetter(status: string): string {
-  switch (status) {
+function iconForKind(kind: TransientNoticeKind) {
+  switch (kind) {
+    case 'event':
+      return Megaphone;
+    case 'info':
+      return Info;
     case 'success':
-      return '✓';
-    case 'failed':
-      return '×';
-    case 'unavailable':
-      return '?';
-    case 'skipped':
-      return '-';
     default:
-      return '~';
+      return CheckCircle2;
   }
+}
+
+function accentForKind(kind: TransientNoticeKind): {
+  fg: string;
+  border: string;
+} {
+  if (kind === 'event') {
+    return {
+      fg: colors.accentPrimary,
+      border: 'rgba(83,244,69,0.35)',
+    };
+  }
+  return {
+    fg: colors.accentPrimary,
+    border: 'rgba(83,244,69,0.35)',
+  };
 }
 
 const styles = StyleSheet.create({
   root: {
     position: 'absolute',
-    left: spacing.sm,
-    right: spacing.sm,
-    top: spacing.sm,
-    borderRadius: radii.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.accentGreenBorder,
-    backgroundColor: colors.backgroundPanel,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    gap: 1,
+    left: spacing[12],
+    right: spacing[12],
+    alignItems: 'center',
+    zIndex: 20,
+    elevation: 20,
   },
-  title: {
-    ...typography.micro,
-    color: colors.accentGreen,
-    fontWeight: '700',
+  toast: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing[8],
+    paddingHorizontal: spacing[12],
+    paddingVertical: spacing[10],
+    borderRadius: 12,
+    borderWidth: 1,
+    backgroundColor: colors.popupSurface,
   },
-  body: {
-    ...typography.micro,
-    color: colors.textSecondary,
+  message: {
+    flexShrink: 1,
+    fontFamily: typography.label.fontFamily,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
   },
 });

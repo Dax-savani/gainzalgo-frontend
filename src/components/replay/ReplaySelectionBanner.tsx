@@ -6,6 +6,7 @@ import {
   iconSizes,
   radii,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
 
@@ -21,18 +22,27 @@ export function ReplaySelectionBanner({
   return (
     <View style={styles.root} accessibilityRole="summary">
       <View style={styles.row}>
-        <Scissors color={colors.accentGreen} size={iconSizes.sm} strokeWidth={2.2} />
-        <Text style={styles.instruction} numberOfLines={1}>
-          Tap a candle to start replay from there
-        </Text>
+        <Scissors
+          color={colors.accentPrimary}
+          size={iconSizes.md}
+          strokeWidth={2.2}
+        />
+        <View style={styles.textWrap}>
+          <Text style={styles.instruction}>
+            Tap a candle to start replay from there
+          </Text>
+          <Text style={styles.hint}>
+            Pan and pinch still work. Cancel anytime.
+          </Text>
+        </View>
         <Pressable
           onPress={onCancel}
           style={styles.cancelButton}
           accessibilityRole="button"
           accessibilityLabel="Cancel replay selection"
-          hitSlop={8}
         >
-          <X color={colors.textSecondary} size={iconSizes.sm} strokeWidth={2.2} />
+          <X color={colors.textSecondary} size={iconSizes.md} strokeWidth={2.2} />
+          <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -42,36 +52,54 @@ export function ReplaySelectionBanner({
 
 const styles = StyleSheet.create({
   root: {
-    marginHorizontal: spacing.sm,
-    marginBottom: 2,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: radii.xs,
+    marginHorizontal: spacing[8],
+    marginBottom: spacing[4],
+    paddingHorizontal: spacing[12],
+    paddingVertical: spacing[8],
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: colors.accentGreenBorder,
-    backgroundColor: colors.backgroundPanel,
+    borderColor: 'rgba(83,244,69,0.35)',
+    backgroundColor: 'rgba(5,5,8,0.94)',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing[8],
+  },
+  textWrap: {
+    flex: 1,
+    gap: 2,
   },
   instruction: {
-    ...typography.caption,
+    fontFamily: typography.option.fontFamily,
+    fontSize: 13,
+    fontWeight: '600',
     color: colors.textPrimary,
-    flex: 1,
+  },
+  hint: {
+    fontFamily: typography.option.fontFamily,
     fontSize: 11,
+    color: colors.textMuted,
   },
   cancelButton: {
-    width: 22,
-    height: 22,
-    borderRadius: radii.xs,
+    minWidth: touchTargets.min,
+    minHeight: touchTargets.min,
+    paddingHorizontal: 8,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
+  },
+  cancelText: {
+    fontFamily: typography.option.fontFamily,
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   error: {
-    ...typography.micro,
+    fontFamily: typography.option.fontFamily,
+    fontSize: 11,
     color: colors.candleBearish,
-    marginTop: 3,
+    marginTop: 6,
   },
 });

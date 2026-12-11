@@ -1,19 +1,33 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { PRIMARY_CHART_TIMEFRAMES, TIMEFRAME_LABELS } from '../../constants/market';
-import { colors, spacing, typography } from '../../constants/theme';
+import { TIMEFRAME_LABELS } from '../../constants/market';
+import {
+  colors,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '../../constants/theme';
 import type { AlertRule } from '../../types/alerts';
 import type { ChartTimeframe } from '../../types/chart';
-import type { AlertSignalFilter } from '../../types/signals';
+import { DEMO_STRATEGY_LABEL, type AlertSignalFilter } from '../../types/signals';
+import {
+  ALERT_RULE_TIMEFRAMES,
+  ALERT_TIMEFRAME_HINT,
+  channelDestinationStatusHint,
+  thisChartContextLabel,
+} from '../../utils/alertPresentation';
 import { signalFilterLabel } from '../../utils/alertValidation';
 import { CompactDropdown } from '../common/CompactDropdown';
 import { SegmentedControl } from '../common/SegmentedControl';
+import { AlertChannelChips } from './AlertChannelChips';
 
 interface ThisChartTabProps {
   rule: AlertRule | null;
   hasEmail: boolean;
   hasDiscord: boolean;
   hasWebhook: boolean;
+  emailAwaiting?: boolean;
   onChangeTimeframe: (timeframe: ChartTimeframe) => void;
   onChangeSide: (side: AlertSignalFilter) => void;
   onChangeChannel: (channel: keyof AlertRule['channels'], enabled: boolean) => void;
@@ -27,7 +41,7 @@ const SIDE_OPTIONS: Array<{ value: AlertSignalFilter; label: string }> = [
   { value: 'sell', label: signalFilterLabel('sell') },
 ];
 
-const TF_OPTIONS = PRIMARY_CHART_TIMEFRAMES.map((tf) => ({
+const TF_OPTIONS = ALERT_RULE_TIMEFRAMES.map((tf) => ({
   value: tf,
   label: TIMEFRAME_LABELS[tf],
 }));
@@ -37,6 +51,7 @@ export function ThisChartTab({
   hasEmail,
   hasDiscord,
   hasWebhook,
+  emailAwaiting = false,
   onChangeTimeframe,
   onChangeSide,
   onChangeChannel,
@@ -45,152 +60,134 @@ export function ThisChartTab({
 }: ThisChartTabProps) {
   if (!rule) {
     return (
-      <Text style={styles.empty}>
-        No alert on this chart. Open All alerts to add BTC/USDT.
-      </Text>
+      <View style={styles.root}>
+        <Text style={styles.empty}>No alert · BTC/USDT · {DEMO_STRATEGY_LABEL}</Text>
+        <Pressable
+          onPress={onOpenAllAlerts}
+          style={styles.manage}
+          accessibilityRole="button"
+          accessibilityLabel="Create alert in All alerts"
+        >
+          <Text style={styles.manageText}>Create alert</Text>
+        </Pressable>
+      </View>
     );
   }
 
   const hasAnyDestination = hasEmail || hasDiscord || hasWebhook;
+  const statusHint = channelDestinationStatusHint({
+    hasEmail,
+    hasDiscord,
+    hasWebhook,
+    emailAwaiting,
+  });
 
   return (
     <View style={styles.root}>
-      <Text style={styles.label}>TIMEFRAME</Text>
+      <Text style={styles.meta}>{thisChartContextLabel(rule)}</Text>
+      <Text style={styles.hint}>{ALERT_TIMEFRAME_HINT}</Text>
+
+      <Text style={styles.label}>Timeframe</Text>
       <CompactDropdown
         value={rule.timeframe}
-        options={TF_OPTIONS}
+        options={[...TF_OPTIONS]}
         onChange={onChangeTimeframe}
         accessibilityLabel="Alert timeframe"
       />
 
-      <Text style={styles.label}>SIGNALS</Text>
+      <Text style={styles.label}>Signal</Text>
       <SegmentedControl
         value={rule.side}
         options={SIDE_OPTIONS}
         onChange={onChangeSide}
-        accessibilityLabel="Signal side"
+        accessibilityLabel="Signal direction"
       />
 
-      <Text style={styles.label}>SEND TO</Text>
+      <Text style={styles.label}>Send to</Text>
       {!hasAnyDestination ? (
-        <Pressable onPress={onOpenDestinations} accessibilityRole="link">
-          <Text style={styles.link}>Set up where alerts go</Text>
+        <Pressable
+          onPress={onOpenDestinations}
+          style={styles.setupHit}
+          accessibilityRole="button"
+          accessibilityLabel="Manage destinations"
+        >
+          <Text style={styles.setupLink}>Manage destinations</Text>
         </Pressable>
       ) : (
-        <View style={styles.channelRow}>
-          <ChannelChip
-            label="Email"
-            enabled={rule.channels.email}
-            available={hasEmail}
-            onToggle={(value) => onChangeChannel('email', value)}
+        <>
+          <AlertChannelChips
+            channels={rule.channels}
+            hasEmail={hasEmail}
+            hasDiscord={hasDiscord}
+            hasWebhook={hasWebhook}
+            onChangeChannel={onChangeChannel}
+            statusHint={statusHint}
           />
-          <ChannelChip
-            label="Discord"
-            enabled={rule.channels.discord}
-            available={hasDiscord}
-            onToggle={(value) => onChangeChannel('discord', value)}
-          />
-          <ChannelChip
-            label="Webhook"
-            enabled={rule.channels.webhook}
-            available={hasWebhook}
-            onToggle={(value) => onChangeChannel('webhook', value)}
-          />
-        </View>
+          <Pressable
+            onPress={onOpenDestinations}
+            style={styles.setupHit}
+            accessibilityRole="button"
+            accessibilityLabel="Manage destinations"
+          >
+            <Text style={styles.setupLink}>Manage destinations</Text>
+          </Pressable>
+        </>
       )}
-      {!hasEmail ? (
-        <Pressable onPress={onOpenDestinations} accessibilityRole="link">
-          <Text style={styles.link}>Verify email in Destinations</Text>
-        </Pressable>
-      ) : null}
 
-      <Pressable onPress={onOpenAllAlerts} style={styles.manage}>
-        <Text style={styles.manageLink}>Manage alerts</Text>
+      <Pressable
+        onPress={onOpenAllAlerts}
+        style={styles.manage}
+        accessibilityRole="button"
+        accessibilityLabel="Open All alerts"
+      >
+        <Text style={styles.manageText}>All alerts</Text>
       </Pressable>
     </View>
   );
 }
 
-function ChannelChip({
-  label,
-  enabled,
-  available,
-  onToggle,
-}: {
-  label: string;
-  enabled: boolean;
-  available: boolean;
-  onToggle: (value: boolean) => void;
-}) {
-  const active = enabled && available;
-  return (
-    <Pressable
-      style={[
-        styles.chip,
-        active && styles.chipActive,
-        !available && styles.chipDisabled,
-      ]}
-      disabled={!available}
-      onPress={() => onToggle(!enabled)}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: active, disabled: !available }}
-      accessibilityLabel={label}
-    >
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { gap: spacing.sm },
-  empty: { ...typography.caption, color: colors.textSecondary },
-  label: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    letterSpacing: 0.6,
-    marginTop: 2,
-  },
-  channelRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.backgroundInput,
-  },
-  chipActive: {
-    backgroundColor: colors.accentGreen,
-    borderColor: colors.accentGreen,
-  },
-  chipDisabled: { opacity: 0.4 },
-  chipText: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: colors.textOnAccent,
+  empty: { ...typography.caption, color: colors.textSecondary, fontWeight: '600' },
+  meta: {
+    ...typography.caption,
+    color: colors.textPrimary,
     fontWeight: '700',
   },
-  link: {
-    ...typography.caption,
-    color: colors.textSecondary,
+  label: {
+    fontFamily: typography.option.fontFamily,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  hint: {
+    ...typography.micro,
+    color: colors.textMuted,
+    lineHeight: 14,
+  },
+  setupHit: {
+    minHeight: touchTargets.min,
+    justifyContent: 'center',
+  },
+  setupLink: {
+    ...typography.option,
+    color: colors.accentPrimary,
+    fontWeight: '600',
     textDecorationLine: 'underline',
   },
   manage: {
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
+    minHeight: touchTargets.min,
     alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
   },
-  manageLink: {
-    ...typography.caption,
+  manageText: {
+    ...typography.option,
     color: colors.textSecondary,
     textDecorationLine: 'underline',
+    fontWeight: '600',
   },
 });

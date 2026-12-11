@@ -1,6 +1,12 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { colors, radii, spacing, typography } from '../../constants/theme';
+import {
+  colors,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '../../constants/theme';
 import { REPLAY_SPEEDS, type ReplaySpeed } from '../../types/replay';
 
 interface ReplaySpeedSelectorProps {
@@ -67,7 +73,7 @@ const styles = StyleSheet.create({
     maxHeight: 320,
   },
   item: {
-    minHeight: 34,
+    minHeight: touchTargets.min,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,

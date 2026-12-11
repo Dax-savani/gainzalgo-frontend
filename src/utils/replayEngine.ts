@@ -183,6 +183,40 @@ export function stepForward(
 }
 
 /**
+ * Step backward by `stepSize` bars, never before the session start position.
+ * `minPosition` is typically `initialPosition(snapshot)` (selected start bar).
+ */
+export function stepBackward(
+  position: number,
+  minPosition: number,
+  stepSize: number,
+): number {
+  if (stepSize <= 0) {
+    return position;
+  }
+  const floor = Math.max(0, minPosition);
+  if (position <= floor) {
+    return floor;
+  }
+  return Math.max(floor, position - stepSize);
+}
+
+export function canStepBackward(
+  position: number,
+  minPosition: number,
+): boolean {
+  return position > Math.max(0, minPosition);
+}
+
+/**
+ * Jump to the latest available historical bar in the current Replay snapshot.
+ * Distinct from Exit Replay (which restores the live market chart).
+ */
+export function jumpToHistoricalEnd(total: number): number {
+  return Math.max(0, total);
+}
+
+/**
  * Skip-forward decision (documented):
  * Pause playback and advance to the next replay-interval boundary.
  * With stepSize chart bars per interval, move forward by one full step

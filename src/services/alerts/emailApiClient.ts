@@ -1,10 +1,30 @@
+import { DEMO_STRATEGY_ID } from '../../types/signals';
+import {
+  EMAIL_API_TIMEOUT_MS,
+  resolveEmailApiBaseUrl,
+} from './emailApiConfig';
+import {
+  resolveEmailAlertDeliveryOutcome,
+  resolveTestEmailOutcome,
+  type EmailAlertDeliveryResult,
+} from './emailAlertDeliveryOutcome';
 import {
   readInstallationCredentials,
   saveInstallationCredentials,
   type InstallationCredentials,
 } from './installationAuth';
 
-const DEFAULT_TIMEOUT_MS = 15_000;
+export type {
+  EmailAlertDeliveryOutcome,
+  EmailAlertDeliveryResult,
+  TestEmailOutcome,
+  TestEmailResult,
+} from './emailAlertDeliveryOutcome';
+export {
+  emailOutcomeToDeliveryStatus,
+  resolveEmailAlertDeliveryOutcome,
+  resolveTestEmailOutcome,
+} from './emailAlertDeliveryOutcome';
 
 export type EmailServiceUiStatus =
   | 'service_unavailable'
@@ -23,12 +43,8 @@ export interface EmailRemoteStatus {
   serviceAvailable: boolean;
 }
 
-function getApiBaseUrl(): string | null {
-  const raw = process.env.EXPO_PUBLIC_EMAIL_API_URL?.trim();
-  if (!raw) {
-    return null;
-  }
-  return raw.replace(/\/$/, '');
+function getApiBaseUrl(): string {
+  return resolveEmailApiBaseUrl(process.env.EXPO_PUBLIC_EMAIL_API_URL);
 }
 
 function mapEmailApiMessage(
@@ -64,16 +80,19 @@ function mapEmailApiMessage(
     case 'test_limit':
       return 'Email rate limit reached. Try again later.';
     case 'timeout':
+      return 'The email service is waking up or slow to respond. Please retry in a moment.';
     case 'network_error':
     case 'service_unavailable':
       return 'Email service temporarily unavailable. Retry shortly.';
+    case 'provider_uncertain':
+      return 'Email provider outcome is uncertain. Do not retry immediately; check status later.';
     default:
       return labels.fallback;
   }
 }
 
 export function isEmailApiConfigured(): boolean {
-  return getApiBaseUrl() != null;
+  return getApiBaseUrl().length > 0;
 }
 
 async function fetchJson(
@@ -86,19 +105,9 @@ async function fetchJson(
   } = {},
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const base = getApiBaseUrl();
-  if (!base) {
-    return {
-      ok: false,
-      status: 0,
-      data: {
-        message: 'Email API URL is not configured.',
-        code: 'service_unavailable',
-      },
-    };
-  }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), EMAIL_API_TIMEOUT_MS);
   try {
     const headers: Record<string, string> = {
       accept: 'application/json',
@@ -139,8 +148,8 @@ async function fetchJson(
       data: {
         code: aborted ? 'timeout' : 'network_error',
         message: aborted
-          ? 'Email service request timed out.'
-          : 'Email service is unreachable.',
+          ? 'The email service is waking up or slow to respond. Please retry in a moment.'
+          : 'Unable to reach the email service. Check your connection and retry.',
       },
     };
   } finally {
@@ -179,28 +188,13 @@ export async function fetchEmailStatus(): Promise<{
   status: EmailRemoteStatus | null;
   message: string;
 }> {
-  if (!isEmailApiConfigured()) {
-    return {
-      ok: false,
-      status: {
-        configured: false,
-        email: null,
-        verified: false,
-        verifiedAt: null,
-        awaitingVerification: false,
-        pendingExpiresAt: null,
-        serviceAvailable: false,
-      },
-      message: 'Email service unavailable (missing EXPO_PUBLIC_EMAIL_API_URL).',
-    };
-  }
-
   const auth = await ensureInstallationAuth();
   if (!auth) {
     return {
       ok: false,
       status: null,
-      message: 'Unable to register this installation with the email service.',
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
     };
   }
 
@@ -243,7 +237,11 @@ export async function requestEmailVerification(email: string): Promise<{
 }> {
   const auth = await ensureInstallationAuth();
   if (!auth) {
-    return { ok: false, message: 'Email service unavailable.' };
+    return {
+      ok: false,
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
+    };
   }
   const response = await fetchJson('/api/email/request-verification', {
     method: 'POST',
@@ -265,17 +263,26 @@ export async function sendTestEmailRequest(): Promise<{
 }> {
   const auth = await ensureInstallationAuth();
   if (!auth) {
-    return { ok: false, message: 'Email service unavailable.' };
+    return {
+      ok: false,
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
+    };
   }
   const response = await fetchJson('/api/email/send-test', {
     method: 'POST',
     token: auth.token,
-    body: {},
+    body: { strategyId: DEMO_STRATEGY_ID },
   });
+  // Contract-aware mapping — never treat provider_uncertain as success.
+  const resolved = resolveTestEmailOutcome(response);
+  if (resolved.message) {
+    return { ok: resolved.ok, message: resolved.message };
+  }
   return {
-    ok: response.ok,
+    ok: resolved.ok,
     message: mapEmailApiMessage(response, {
-      success: 'Test email accepted.',
+      success: 'Test email accepted by the provider. Inbox delivery is not guaranteed.',
       fallback: 'Test email failed.',
     }),
   };
@@ -287,7 +294,11 @@ export async function removeRemoteEmailDestination(): Promise<{
 }> {
   const auth = await ensureInstallationAuth();
   if (!auth) {
-    return { ok: false, message: 'Email service unavailable.' };
+    return {
+      ok: false,
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
+    };
   }
   const response = await fetchJson('/api/email/destination', {
     method: 'DELETE',
@@ -305,7 +316,7 @@ export async function deliverAlertEmail(payload: {
   eventId: string;
   symbol: 'BTCUSDT';
   timeframe: string;
-  strategyId: 'demo-ema-9-21';
+  strategyId: 'sma_20_44';
   side: 'buy' | 'sell';
   candleTime: number;
   signalPrice: number;
@@ -313,23 +324,21 @@ export async function deliverAlertEmail(payload: {
   isDemoStrategy: true;
   isReplay?: false;
   isHistoricalBootstrap?: false;
-}): Promise<{ ok: boolean; message: string; duplicate?: boolean }> {
+}): Promise<EmailAlertDeliveryResult> {
   const auth = await ensureInstallationAuth();
   if (!auth) {
-    return { ok: false, message: 'Email service unavailable.' };
+    return {
+      outcome: 'failed',
+      terminal: false,
+      duplicate: false,
+      message:
+        'Unable to connect to the email service. Retry in a moment — the server may be starting.',
+    };
   }
   const response = await fetchJson('/api/email/alerts', {
     method: 'POST',
     token: auth.token,
     body: payload,
   });
-  const duplicate = response.data.status === 'duplicate';
-  return {
-    ok: response.ok || duplicate,
-    duplicate,
-    message: String(
-      response.data.message ??
-        (response.ok ? 'Alert email accepted.' : 'Alert email failed.'),
-    ),
-  };
+  return resolveEmailAlertDeliveryOutcome(response);
 }

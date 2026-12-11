@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { mergeRemoteEmailStatus } from './emailDraftMerge';
+import {
+  mergeRemoteEmailStatus,
+  shouldApplyRemoteEmailStatus,
+} from './emailDraftMerge';
 
 describe('mergeRemoteEmailStatus', () => {
   it('preserves an unsaved typed draft when remote status has a different email', () => {
@@ -135,5 +138,37 @@ describe('mergeRemoteEmailStatus', () => {
     assert.equal(merged.draftEmail?.verified, true);
     assert.equal(merged.savedEmail?.address, 'verified@example.com');
     assert.equal(merged.emailEditActive, false);
+  });
+});
+
+describe('shouldApplyRemoteEmailStatus', () => {
+  it('accepts responses without a request epoch', () => {
+    assert.equal(
+      shouldApplyRemoteEmailStatus({
+        requestEpoch: undefined,
+        currentEpoch: 4,
+      }),
+      true,
+    );
+  });
+
+  it('rejects stale responses after a newer local email edit', () => {
+    assert.equal(
+      shouldApplyRemoteEmailStatus({
+        requestEpoch: 2,
+        currentEpoch: 3,
+      }),
+      false,
+    );
+  });
+
+  it('accepts responses that match the current email sync epoch', () => {
+    assert.equal(
+      shouldApplyRemoteEmailStatus({
+        requestEpoch: 7,
+        currentEpoch: 7,
+      }),
+      true,
+    );
   });
 });

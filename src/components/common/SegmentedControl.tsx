@@ -2,9 +2,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   colors,
-  controlHeights,
   radii,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
 
@@ -64,15 +64,15 @@ const styles = StyleSheet.create({
   },
   item: {
     flex: 1,
-    minHeight: controlHeights.compact,
+    minHeight: touchTargets.min,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
-    paddingVertical: 6,
+    paddingVertical: 10,
     backgroundColor: colors.backgroundInput,
   },
   itemActive: {
-    backgroundColor: colors.accentGreen,
+    backgroundColor: colors.accentPrimary,
   },
   label: {
     ...typography.micro,

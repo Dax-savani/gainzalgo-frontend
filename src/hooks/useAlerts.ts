@@ -22,6 +22,10 @@ import {
   DEMO_STRATEGY_LABEL,
   type DemoSignal,
 } from '../types/signals';
+import {
+  isTransientNoticeExpired,
+  scheduleTransientNoticeDismissal,
+} from '../utils/transientNotice';
 
 const EMAIL_POLL_MS = 8_000;
 const EMAIL_POLL_MAX_MS = 5 * 60_000;
@@ -63,16 +67,50 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
   const closeDiscard = useAlertsStore((state) => state.closeDiscard);
   const keepEditing = useAlertsStore((state) => state.keepEditing);
   const setNotice = useAlertsStore((state) => state.setNotice);
+  const showNotice = useAlertsStore((state) => state.showNotice);
+  const clearNoticeIfCurrent = useAlertsStore(
+    (state) => state.clearNoticeIfCurrent,
+  );
 
   const pollStartedAt = useRef<number | null>(null);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const syncInFlight = useRef(false);
+  const noticeCancelRef = useRef<(() => void) | null>(null);
+
+  // Single dismissal lifecycle keyed by notice.id — market ticks / panel
+  // toggles do not restart the timer unless a new notice id appears.
+  useEffect(() => {
+    noticeCancelRef.current?.();
+    noticeCancelRef.current = null;
+
+    if (!notice) {
+      return;
+    }
+
+    if (isTransientNoticeExpired(notice)) {
+      clearNoticeIfCurrent(notice.id);
+      return;
+    }
+
+    noticeCancelRef.current = scheduleTransientNoticeDismissal(
+      notice,
+      (id) => {
+        clearNoticeIfCurrent(id);
+      },
+    );
+
+    return () => {
+      noticeCancelRef.current?.();
+      noticeCancelRef.current = null;
+    };
+  }, [notice?.id, clearNoticeIfCurrent]);
 
   const syncEmailStatus = useCallback(async () => {
     if (syncInFlight.current) {
       return;
     }
     syncInFlight.current = true;
+    const requestEpoch = useAlertsStore.getState().emailSyncEpoch;
     try {
       const result = await refreshEmailStatus();
       if (result.status) {
@@ -85,6 +123,7 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
           verifiedAt: result.status.verifiedAt,
           awaitingVerification: result.status.awaitingVerification,
           confirmationAvailable: result.status.serviceAvailable,
+          requestEpoch,
         });
         if (result.status.verified) {
           pollStartedAt.current = null;
@@ -153,8 +192,14 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
 
   useEffect(() => {
     const onAppState = (state: AppStateStatus) => {
-      if (state === 'active' && panelOpen) {
-        void syncEmailStatus();
+      if (state === 'active') {
+        const current = useAlertsStore.getState().notice;
+        if (current && isTransientNoticeExpired(current)) {
+          clearNoticeIfCurrent(current.id);
+        }
+        if (panelOpen) {
+          void syncEmailStatus();
+        }
       }
       if (state !== 'active') {
         stopEmailPolling();
@@ -165,7 +210,7 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
       sub.remove();
       stopEmailPolling();
     };
-  }, [panelOpen, stopEmailPolling, syncEmailStatus]);
+  }, [clearNoticeIfCurrent, panelOpen, stopEmailPolling, syncEmailStatus]);
 
   const openAlerts = useCallback(
     (tab?: AlertsTabId) => {
@@ -224,13 +269,20 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
 
   const sendTestDestination = useCallback(
     async (destinationId: string) => {
-      const dest = saved.destinations.find((item) => item.id === destinationId);
+      // Secrets are stored on Add; allow testing draft destinations before Save.
+      // Live alert delivery still uses the persisted `saved` config only.
+      const dest =
+        draft.destinations.find((item) => item.id === destinationId) ??
+        saved.destinations.find((item) => item.id === destinationId);
       if (!dest) {
-        return { ok: false, message: 'Save the destination before testing.' };
+        return { ok: false, message: 'Destination not found. Add it again.' };
       }
       const secret = await readDestinationSecret(destinationId);
       if (!secret) {
-        return { ok: false, message: 'Destination secret is unavailable.' };
+        return {
+          ok: false,
+          message: 'Destination secret is unavailable. Remove and add it again.',
+        };
       }
       const signal: DemoSignal = {
         side: 'buy',
@@ -259,7 +311,7 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
       });
       return { ok: result.ok, message: result.message };
     },
-    [chartTimeframe, saved.destinations],
+    [chartTimeframe, draft.destinations, saved.destinations],
   );
 
   const draftRule = draft.rules[0] ?? null;
@@ -305,6 +357,8 @@ export function useAlerts(chartTimeframe: ChartTimeframe) {
     closeDiscard,
     keepEditing,
     setNotice,
+    showNotice,
+    clearNoticeIfCurrent,
     sendTestDestination,
     syncEmailStatus,
     requestConfirmation,

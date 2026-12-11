@@ -17,6 +17,7 @@ import type {
   ReplaySpeed,
 } from '../types/replay';
 import {
+  canStepBackward,
   createReplaySnapshot,
   defaultIntervalForTimeframe,
   delayForSpeed,
@@ -25,21 +26,26 @@ import {
   hasPlaybackHeadroom,
   hasRemaining,
   initialPosition,
+  jumpToHistoricalEnd,
   prepareHistoricalCandles,
   requiresAggregateTradeMode,
   skipForward,
+  stepBackward,
   stepForward,
   visibleCandlesFromPosition,
 } from '../utils/replayEngine';
 import {
   appendTradesToSession,
+  canStepBackTradeSession,
   createTradeReplaySession,
   delayForTradeSpeed,
   intervalAdvanceMs,
+  jumpTradeSessionToEnd,
   needsTradePrefetch,
   nextFetchFromId,
   nextFetchStartMs,
   skipToNextCandleBoundary,
+  stepBackOneCandle,
   stepMarketWindow,
   stepOneTrade,
   tradeProgress,
@@ -106,6 +112,17 @@ export function useReplayController({
   const positionRef = useRef(position);
   const snapshotRef = useRef(snapshot);
   const tradeSessionRef = useRef<TradeReplaySession | null>(null);
+  /** Prior Replay session retained while choosing another bar. */
+  const suspendedSessionRef = useRef<{
+    snapshot: NonNullable<typeof snapshot>;
+    position: number;
+    speed: ReplaySpeed;
+    intervalId: ReplayIntervalId;
+    dataMode: ReplayDataMode;
+    tradeSession: TradeReplaySession | null;
+    tradeVisibleCandles: Candle[] | null;
+    status: 'paused' | 'completed' | 'error';
+  } | null>(null);
 
   statusRef.current = status;
   speedRef.current = speed;
@@ -411,6 +428,7 @@ export function useReplayController({
     cancelTradeRequests();
     sessionGenRef.current += 1;
     tradeSessionRef.current = null;
+    suspendedSessionRef.current = null;
     setTradeVisibleCandles(null);
     setLiveUpdatesPaused(true);
     restoreLiveDataset('reset');
@@ -428,15 +446,53 @@ export function useReplayController({
     clearTimer();
     cancelTradeRequests();
     sessionGenRef.current += 1;
+
+    const suspended = suspendedSessionRef.current;
+    suspendedSessionRef.current = null;
+    if (suspended) {
+      tradeSessionRef.current = suspended.tradeSession;
+      snapshotRef.current = suspended.snapshot;
+      positionRef.current = suspended.position;
+      dataModeRef.current = suspended.dataMode;
+      setTradeVisibleCandles(suspended.tradeVisibleCandles);
+      beginSession(suspended.snapshot, suspended.intervalId, suspended.dataMode);
+      setSpeed(suspended.speed);
+      setPosition(suspended.position);
+      setStatus(suspended.status);
+      statusRef.current = suspended.status;
+      if (suspended.dataMode === 'aggregate-trade' && suspended.tradeSession) {
+        const progress = tradeProgress(suspended.tradeSession);
+        setTradeProgress(progress.current, progress.total);
+        replaceVisibleDataset(
+          suspended.tradeVisibleCandles ??
+            visibleCandlesFromTradeSession(suspended.tradeSession),
+          'reset',
+        );
+      } else {
+        replaceVisibleDataset(
+          visibleCandlesFromPosition(suspended.snapshot, suspended.position),
+          'reset',
+        );
+      }
+      setLiveUpdatesPaused(true);
+      return;
+    }
+
     tradeSessionRef.current = null;
     setTradeVisibleCandles(null);
     reset();
     setLiveUpdatesPaused(false);
   }, [
+    beginSession,
     cancelTradeRequests,
     clearTimer,
+    replaceVisibleDataset,
     reset,
     setLiveUpdatesPaused,
+    setPosition,
+    setSpeed,
+    setStatus,
+    setTradeProgress,
   ]);
 
   const confirmCandidate = useCallback(
@@ -480,6 +536,7 @@ export function useReplayController({
       const generation = ++sessionGenRef.current;
       clearTimer();
       cancelTradeRequests();
+      suspendedSessionRef.current = null;
       setLiveUpdatesPaused(true);
       setIntervalId(interval);
       intervalIdRef.current = interval;
@@ -649,6 +706,98 @@ export function useReplayController({
     publishCandlePosition(next, 'follow');
   }, [advanceTradeOnce, clearTimer, publishCandlePosition, setStatus]);
 
+  const stepBack = useCallback(() => {
+    clearTimer();
+    statusRef.current = 'paused';
+    setStatus('paused');
+
+    if (dataModeRef.current === 'aggregate-trade') {
+      const session = tradeSessionRef.current;
+      if (!session || !canStepBackTradeSession(session)) {
+        return;
+      }
+      publishTradeSession(stepBackOneCandle(session), 'follow');
+      return;
+    }
+
+    const activeSnapshot = snapshotRef.current;
+    if (!activeSnapshot) {
+      return;
+    }
+    const minPosition = initialPosition(activeSnapshot);
+    const stepSize =
+      getCandleStepSize(activeSnapshot.timeframe, intervalIdRef.current) ?? 1;
+    const next = stepBackward(positionRef.current, minPosition, stepSize);
+    publishCandlePosition(next, 'follow');
+  }, [clearTimer, publishCandlePosition, publishTradeSession, setStatus]);
+
+  /**
+   * Jump to the latest available historical bar in this Replay session.
+   * Does NOT restore live market data — use exitReplay for that.
+   */
+  const jumpToRealtime = useCallback(() => {
+    clearTimer();
+    statusRef.current = 'paused';
+    setStatus('paused');
+    const generation = sessionGenRef.current;
+
+    if (dataModeRef.current === 'aggregate-trade') {
+      void (async () => {
+        let session = await ensureTradeBuffer(generation);
+        if (!session || generation !== sessionGenRef.current) {
+          return;
+        }
+        // Drain remaining loaded trades / candle boundaries.
+        while (
+          !session.reachedEnd &&
+          generation === sessionGenRef.current
+        ) {
+          const before = session.processedCount;
+          session = skipToNextCandleBoundary(session);
+          if (
+            session.cursor >= session.trades.length &&
+            !session.reachedEnd
+          ) {
+            session = (await loadTradeChunk(generation, session)) ?? session;
+            if (session.cursor >= session.trades.length) {
+              session = jumpTradeSessionToEnd(session);
+              break;
+            }
+          }
+          if (session.processedCount === before && session.reachedEnd) {
+            break;
+          }
+          if (session.reachedEnd) {
+            break;
+          }
+        }
+        if (generation === sessionGenRef.current) {
+          publishTradeSession(jumpTradeSessionToEnd(session), 'reset');
+          statusRef.current = 'completed';
+          setStatus('completed');
+        }
+      })();
+      return;
+    }
+
+    const activeSnapshot = snapshotRef.current;
+    if (!activeSnapshot) {
+      return;
+    }
+    const next = jumpToHistoricalEnd(activeSnapshot.candles.length);
+    publishCandlePosition(next, 'reset');
+    statusRef.current = 'completed';
+    setStatus('completed');
+  }, [
+    clearTimer,
+    ensureTradeBuffer,
+    loadTradeChunk,
+    publishCandlePosition,
+    publishTradeSession,
+    setStatus,
+  ]);
+
+  /** @deprecated Prefer jumpToRealtime; kept as alias for one-bar skip callers. */
   const skip = useCallback(() => {
     clearTimer();
     statusRef.current = 'paused';
@@ -662,7 +811,6 @@ export function useReplayController({
           return;
         }
         session = skipToNextCandleBoundary(session);
-        // Keep loading until skip can process if buffer empty.
         while (
           session.cursor >= session.trades.length &&
           !session.reachedEnd &&
@@ -682,7 +830,6 @@ export function useReplayController({
     if (!activeSnapshot) {
       return;
     }
-    // Documented decision: skip advances one chart candle in candle mode.
     const next = skipForward(
       positionRef.current,
       activeSnapshot.candles.length,
@@ -770,6 +917,28 @@ export function useReplayController({
 
   const reselectStart = useCallback(() => {
     clearTimer();
+    const activeSnapshot = snapshotRef.current;
+    if (
+      activeSnapshot &&
+      (statusRef.current === 'paused' ||
+        statusRef.current === 'playing' ||
+        statusRef.current === 'completed' ||
+        statusRef.current === 'error')
+    ) {
+      suspendedSessionRef.current = {
+        snapshot: activeSnapshot,
+        position: positionRef.current,
+        speed: speedRef.current,
+        intervalId: intervalIdRef.current,
+        dataMode: dataModeRef.current,
+        tradeSession: tradeSessionRef.current,
+        tradeVisibleCandles,
+        status:
+          statusRef.current === 'playing' ? 'paused' : statusRef.current,
+      };
+    } else {
+      suspendedSessionRef.current = null;
+    }
     cancelTradeRequests();
     sessionGenRef.current += 1;
     tradeSessionRef.current = null;
@@ -785,6 +954,7 @@ export function useReplayController({
     restoreLiveDataset,
     setLiveUpdatesPaused,
     timeframe,
+    tradeVisibleCandles,
   ]);
 
   const exitReplay = useCallback(() => {
@@ -792,6 +962,7 @@ export function useReplayController({
     cancelTradeRequests();
     sessionGenRef.current += 1;
     tradeSessionRef.current = null;
+    suspendedSessionRef.current = null;
     setTradeVisibleCandles(null);
     reset();
     statusRef.current = 'inactive';
@@ -859,6 +1030,15 @@ export function useReplayController({
         ? hasRemaining(position, snapshot.candles.length)
         : false;
 
+  const canStepBack =
+    dataMode === 'aggregate-trade'
+      ? tradeSessionRef.current != null &&
+        canStepBackTradeSession(tradeSessionRef.current) &&
+        status !== 'loading'
+      : snapshot
+        ? canStepBackward(position, initialPosition(snapshot))
+        : false;
+
   return {
     status,
     active,
@@ -874,6 +1054,7 @@ export function useReplayController({
     visibleCandles,
     currentCandle,
     canAdvance,
+    canStepBack,
     startReplaySelection,
     cancelSelection,
     confirmCandidate,
@@ -881,7 +1062,9 @@ export function useReplayController({
     togglePlayPause,
     pause,
     step,
+    stepBack,
     skip,
+    jumpToRealtime,
     changeSpeed,
     changeInterval,
     reselectStart,

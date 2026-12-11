@@ -2,6 +2,7 @@ import type { AlertRule, DeliveryStatus } from '../../types/alerts';
 import type { DemoSignal } from '../../types/signals';
 import { readDestinationSecret } from './alertPersistence';
 import { sendDiscordAlert } from './discordDelivery';
+import { emailOutcomeToDeliveryStatus } from './emailAlertDeliveryOutcome';
 import { sendAlertEmail } from './emailDelivery';
 import { sendGenericWebhook } from './webhookDelivery';
 
@@ -37,7 +38,8 @@ export async function deliverAlertEvent(options: {
         signal: options.signal,
         eventId: options.eventId,
       });
-      result.email = emailResult.ok ? 'success' : 'failed';
+      // Duplicate is terminal (no retry) but must not look like a new delivery.
+      result.email = emailOutcomeToDeliveryStatus(emailResult.outcome);
     }
   } else {
     result.email = 'skipped';

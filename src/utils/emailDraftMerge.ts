@@ -6,6 +6,22 @@ export interface RemoteEmailStatusInput {
   verifiedAt?: string | null;
   awaitingVerification?: boolean;
   confirmationAvailable?: boolean;
+  /**
+   * Epoch captured when the remote request started. When set, stale responses
+   * after a local email edit must not merge into draft/saved UI state.
+   */
+  requestEpoch?: number;
+}
+
+/** True when a remote status payload is still authoritative for local state. */
+export function shouldApplyRemoteEmailStatus(options: {
+  requestEpoch: number | undefined;
+  currentEpoch: number;
+}): boolean {
+  if (options.requestEpoch == null) {
+    return true;
+  }
+  return options.requestEpoch === options.currentEpoch;
 }
 
 function normalizeAddress(value: string | null | undefined): string {

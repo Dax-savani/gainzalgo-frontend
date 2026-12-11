@@ -1,4 +1,4 @@
-import { Bell, History } from 'lucide-react-native';
+import { Bell } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -6,22 +6,25 @@ import {
   colors,
   iconSizes,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
 
 interface ChartActionBarProps {
-  onReplayPress?: () => void;
   onAlertsPress?: () => void;
+  alertsActive?: boolean;
+  /** @deprecated Replay entry is Chart options only (Phase 05). */
+  onReplayPress?: () => void;
   replayDisabled?: boolean;
   replayActive?: boolean;
-  alertsActive?: boolean;
 }
 
+/**
+ * Live-mode bottom strip: Alerts entry only.
+ * Replay is entered via Chart options → "Replay from a bar".
+ */
 export function ChartActionBar({
-  onReplayPress,
   onAlertsPress,
-  replayDisabled = false,
-  replayActive = false,
   alertsActive = false,
 }: ChartActionBarProps) {
   const insets = useSafeAreaInsets();
@@ -30,89 +33,53 @@ export function ChartActionBar({
     <View
       style={[
         styles.container,
-        { paddingBottom: Math.max(insets.bottom, spacing.xs) },
+        { paddingBottom: Math.max(insets.bottom, spacing[4]) },
       ]}
       accessibilityRole="summary"
-      accessibilityLabel="Replay and Alerts"
+      accessibilityLabel="Alerts"
     >
-      <View style={styles.row}>
-        <Pressable
-          style={styles.item}
-          onPress={onReplayPress}
-          disabled={replayDisabled || !onReplayPress}
-          accessibilityRole="button"
-          accessibilityLabel={replayActive ? 'Replay active' : 'Enter replay'}
-          accessibilityState={{ disabled: replayDisabled || !onReplayPress }}
-        >
-          <History
-            color={replayActive ? colors.accentGreen : colors.textSecondary}
-            size={iconSizes.md}
-            strokeWidth={2}
-          />
-          <Text
-            style={[styles.title, replayActive && styles.titleActive]}
-          >
-            Replay
-          </Text>
-        </Pressable>
-
-        <View style={styles.divider} />
-
-        <Pressable
-          style={styles.item}
-          onPress={onAlertsPress}
-          disabled={!onAlertsPress}
-          accessibilityRole="button"
-          accessibilityLabel={alertsActive ? 'Alerts open' : 'Open alerts'}
-          accessibilityState={{ disabled: !onAlertsPress }}
-        >
-          <Bell
-            color={alertsActive ? colors.accentGreen : colors.textSecondary}
-            size={iconSizes.md}
-            strokeWidth={2}
-          />
-          <Text style={[styles.title, alertsActive && styles.titleActive]}>
-            Alerts
-          </Text>
-        </Pressable>
-      </View>
+      <Pressable
+        style={styles.item}
+        onPress={onAlertsPress}
+        disabled={!onAlertsPress}
+        accessibilityRole="button"
+        accessibilityLabel={alertsActive ? 'Alerts open' : 'Open alerts'}
+        accessibilityState={{ disabled: !onAlertsPress }}
+      >
+        <Bell
+          color={alertsActive ? colors.accentPrimary : colors.textMuted}
+          size={iconSizes.md}
+          strokeWidth={2}
+        />
+        <Text style={[styles.title, alertsActive && styles.titleActive]}>
+          Alerts
+        </Text>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.backgroundMain,
-    paddingHorizontal: spacing.sm,
-    paddingTop: 4,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 36,
+    borderTopWidth: 1,
+    borderTopColor: colors.controlBorder,
+    backgroundColor: colors.baseBackground,
+    paddingHorizontal: spacing[12],
+    paddingTop: 0,
   },
   item: {
-    flex: 1,
+    minHeight: touchTargets.min,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 6,
-  },
-  divider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    backgroundColor: colors.border,
+    gap: spacing[8],
   },
   title: {
-    ...typography.caption,
-    color: colors.textSecondary,
+    ...typography.option,
+    color: colors.textMuted,
     fontWeight: '600',
-    fontSize: 11,
   },
   titleActive: {
-    color: colors.accentGreen,
+    color: colors.accentPrimary,
   },
 });

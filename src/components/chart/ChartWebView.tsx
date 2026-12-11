@@ -14,7 +14,6 @@ import WebViewSource, {
   type WebViewProps,
 } from 'react-native-webview';
 
-import { colors } from '../../constants/theme';
 import type {
   ChartBridgeInboundMessage,
   ChartBridgeOutboundMessage,
@@ -33,7 +32,40 @@ interface ChartWebViewProps {
   timeframe: Timeframe;
   onReady?: () => void;
   onCrosshairCandle?: (candle: Candle | null) => void;
+  onCrosshairPoint?: (payload: {
+    time: number | null;
+    price: number | null;
+  }) => void;
   onSelectedCandle?: (candle: Candle | null) => void;
+  onChartClick?: (payload: {
+    time: number | null;
+    price: number | null;
+    candle: Candle | null;
+  }) => void;
+  onDrawingHit?: (payload: {
+    id: string | null;
+    time: number | null;
+    price: number | null;
+  }) => void;
+  onFreehandPoint?: (payload: {
+    time: number | null;
+    price: number | null;
+    phase: 'start' | 'move' | 'end';
+  }) => void;
+  onDrawingPointer?: (payload: {
+    phase: 'start' | 'move' | 'end' | 'cancel';
+    time: number | null;
+    price: number | null;
+    target: 'empty' | 'body' | 'handle';
+    drawingId: string | null;
+    handleIndex: 0 | 1 | null;
+    moved: boolean;
+  }) => void;
+  onDrawingsRenderStatus?: (payload: {
+    unresolved: number;
+    rendered: number;
+    total: number;
+  }) => void;
   onError?: (message: string) => void;
 }
 
@@ -57,7 +89,13 @@ export const ChartWebView = forwardRef<TradingChartHandle, ChartWebViewProps>(
       timeframe,
       onReady,
       onCrosshairCandle,
+      onCrosshairPoint,
       onSelectedCandle,
+      onChartClick,
+      onDrawingHit,
+      onFreehandPoint,
+      onDrawingPointer,
+      onDrawingsRenderStatus,
       onError,
     },
     ref,
@@ -72,14 +110,26 @@ export const ChartWebView = forwardRef<TradingChartHandle, ChartWebViewProps>(
     const timeframeRef = useRef(timeframe);
     const onReadyRef = useRef(onReady);
     const onCrosshairCandleRef = useRef(onCrosshairCandle);
+    const onCrosshairPointRef = useRef(onCrosshairPoint);
     const onSelectedCandleRef = useRef(onSelectedCandle);
+    const onChartClickRef = useRef(onChartClick);
+    const onDrawingHitRef = useRef(onDrawingHit);
+    const onFreehandPointRef = useRef(onFreehandPoint);
+    const onDrawingPointerRef = useRef(onDrawingPointer);
+    const onDrawingsRenderStatusRef = useRef(onDrawingsRenderStatus);
     const onErrorRef = useRef(onError);
 
     candlesRef.current = candles;
     timeframeRef.current = timeframe;
     onReadyRef.current = onReady;
     onCrosshairCandleRef.current = onCrosshairCandle;
+    onCrosshairPointRef.current = onCrosshairPoint;
     onSelectedCandleRef.current = onSelectedCandle;
+    onChartClickRef.current = onChartClick;
+    onDrawingHitRef.current = onDrawingHit;
+    onFreehandPointRef.current = onFreehandPoint;
+    onDrawingPointerRef.current = onDrawingPointer;
+    onDrawingsRenderStatusRef.current = onDrawingsRenderStatus;
     onErrorRef.current = onError;
 
     const html = useMemo(() => buildChartHtml(), []);
@@ -146,6 +196,33 @@ export const ChartWebView = forwardRef<TradingChartHandle, ChartWebViewProps>(
         setSignalMarkers: (markers) => {
           sendMessage({ type: 'setSignalMarkers', markers });
         },
+        setMaSeries: (series) => {
+          sendMessage({ type: 'setMaSeries', series });
+        },
+        setChartType: (chartType) => {
+          sendMessage({ type: 'setChartType', chartType });
+        },
+        applyAppearance: (appearance) => {
+          sendMessage({ type: 'applyAppearance', appearance });
+        },
+        setDrawings: (drawings) => {
+          sendMessage({ type: 'setDrawings', drawings });
+        },
+        setDrawingSelection: (selectedId, preview) => {
+          sendMessage({ type: 'setDrawingSelection', selectedId, preview });
+        },
+        hitTestDrawing: (time, price) => {
+          sendMessage({ type: 'hitTestDrawing', time, price });
+        },
+        setDrawingMode: (mode) => {
+          sendMessage({ type: 'setDrawingMode', mode });
+        },
+        setCursorMode: (mode) => {
+          sendMessage({ type: 'setCursorMode', mode });
+        },
+        resetPriceScale: () => {
+          sendMessage({ type: 'resetPriceScale' });
+        },
       }),
       [sendMessage],
     );
@@ -180,9 +257,52 @@ export const ChartWebView = forwardRef<TradingChartHandle, ChartWebViewProps>(
             break;
           case 'crosshairMove':
             onCrosshairCandleRef.current?.(message.candle);
+            onCrosshairPointRef.current?.({
+              time: message.time,
+              price: message.price,
+            });
             break;
           case 'candleSelect':
             onSelectedCandleRef.current?.(message.candle);
+            break;
+          case 'chartClick':
+            onChartClickRef.current?.({
+              time: message.time,
+              price: message.price,
+              candle: message.candle,
+            });
+            break;
+          case 'drawingHit':
+            onDrawingHitRef.current?.({
+              id: message.id,
+              time: message.time,
+              price: message.price,
+            });
+            break;
+          case 'freehandPoint':
+            onFreehandPointRef.current?.({
+              time: message.time,
+              price: message.price,
+              phase: message.phase,
+            });
+            break;
+          case 'drawingPointer':
+            onDrawingPointerRef.current?.({
+              phase: message.phase,
+              time: message.time,
+              price: message.price,
+              target: message.target,
+              drawingId: message.drawingId,
+              handleIndex: message.handleIndex,
+              moved: message.moved,
+            });
+            break;
+          case 'drawingsRenderStatus':
+            onDrawingsRenderStatusRef.current?.({
+              unresolved: message.unresolved,
+              rendered: message.rendered,
+              total: message.total,
+            });
             break;
           case 'error':
             onErrorRef.current?.(message.message);
@@ -220,10 +340,10 @@ export const ChartWebView = forwardRef<TradingChartHandle, ChartWebViewProps>(
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.backgroundMain,
+    backgroundColor: 'transparent',
   },
   webview: {
     flex: 1,
-    backgroundColor: colors.backgroundMain,
+    backgroundColor: 'transparent',
   },
 });

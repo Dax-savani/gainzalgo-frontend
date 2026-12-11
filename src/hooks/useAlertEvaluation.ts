@@ -8,16 +8,26 @@ import {
 import { useAlertsStore } from '../store/useAlertsStore';
 import type { Candle, Timeframe } from '../types/market';
 import type { ChartSignalMarker } from '../types/signals';
-import { demoEmaSignalEngine } from '../utils/signalEngine';
+import { buildChartSignalMarkers } from '../utils/signalEngine';
 
 interface UseAlertEvaluationOptions {
-  candles: Candle[];
+  /**
+   * Candles for chart markers — must be the visible Replay series during Replay
+   * (aggregate-trade reconstructions included), otherwise the live series.
+   */
+  markerCandles: Candle[];
+  /**
+   * Live market series for alert delivery evaluation.
+   * Replay never delivers; this series is ignored for markers.
+   */
+  evaluationCandles: Candle[];
   timeframe: Timeframe;
   isReplay: boolean;
 }
 
 export function useAlertEvaluation({
-  candles,
+  markerCandles,
+  evaluationCandles,
   timeframe,
   isReplay,
 }: UseAlertEvaluationOptions) {
@@ -31,18 +41,13 @@ export function useAlertEvaluation({
   const bootstrappedRef = useRef<Record<string, boolean>>({});
   const deliveringRef = useRef(false);
 
-  const markers: ChartSignalMarker[] = useMemo(() => {
-    const closed = candles.filter((candle) => candle.isClosed !== false);
-    return demoEmaSignalEngine.detectSignals(closed, timeframe).map((signal) => ({
-      time: signal.candleTime,
-      side: signal.side,
-      text: signal.side === 'buy' ? 'BUY' : 'SELL',
-      price: signal.signalPrice,
-    }));
-  }, [candles, timeframe]);
+  const markers: ChartSignalMarker[] = useMemo(
+    () => buildChartSignalMarkers(markerCandles, timeframe),
+    [markerCandles, timeframe],
+  );
 
   useEffect(() => {
-    if (!hydrated || candles.length === 0) {
+    if (!hydrated || evaluationCandles.length === 0) {
       return;
     }
 
@@ -53,7 +58,7 @@ export function useAlertEvaluation({
     );
 
     const evaluation = evaluateAlertRules({
-      candles,
+      candles: evaluationCandles,
       timeframe,
       rules: matchingRules,
       recentEventIds,
@@ -72,12 +77,6 @@ export function useAlertEvaluation({
     }
 
     if (isReplay || evaluation.deliverable.length === 0 || deliveringRef.current) {
-      if (
-        evaluation.nextLastEvaluated !== lastEvaluated ||
-        evaluation.nextRecentEventIds !== recentEventIds
-      ) {
-        // Still advance cursor for matched-but-skipped cases when needed.
-      }
       return;
     }
 
@@ -114,7 +113,7 @@ export function useAlertEvaluation({
       }
     })();
   }, [
-    candles,
+    evaluationCandles,
     hydrated,
     isReplay,
     lastEvaluated,
@@ -122,6 +121,7 @@ export function useAlertEvaluation({
     recentEventIds,
     saved.destinations,
     saved.email?.address,
+    saved.email?.verified,
     saved.rules,
     setEvaluationCursor,
     timeframe,

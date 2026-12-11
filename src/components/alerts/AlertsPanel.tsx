@@ -1,6 +1,5 @@
+import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -8,19 +7,24 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
 
 import {
   colors,
-  iconSizes,
   radii,
-  shadows,
   spacing,
+  touchTargets,
   typography,
 } from '../../constants/theme';
+import { useAlertsStore } from '../../store/useAlertsStore';
 import type { useAlerts } from '../../hooks/useAlerts';
-import { DEMO_STRATEGY_DISCLOSURE } from '../../types/signals';
+import { DEMO_STRATEGY_LABEL } from '../../types/signals';
+import {
+  alertRuleCountLabel,
+  alertsSheetTitle,
+  validateAlertDraftForSave,
+} from '../../utils/alertPresentation';
+import { focusedFieldScrollY } from '../../utils/sheetKeyboardLayout';
+import { BottomSheet } from '../ui/BottomSheet';
 import { AlertsTabs } from './AlertsTabs';
 import { AllAlertsTab } from './AllAlertsTab';
 import { DestinationsTab } from './DestinationsTab';
@@ -30,130 +34,183 @@ import { ThisChartTab } from './ThisChartTab';
 type AlertsApi = ReturnType<typeof useAlerts>;
 
 export function AlertsPanel({ alerts }: { alerts: AlertsApi }) {
-  const insets = useSafeAreaInsets();
+  const title = alertsSheetTitle(DEMO_STRATEGY_LABEL, 'BTC/USDT');
+  const scrollRef = useRef<ElementRef<typeof ScrollView> | null>(null);
+  const [visibilityResetToken, setVisibilityResetToken] = useState(0);
+
+  useEffect(() => {
+    if (alerts.panelOpen) {
+      setVisibilityResetToken((token) => token + 1);
+    }
+  }, [alerts.panelOpen]);
+
+  const handleSave = async () => {
+    const validation = validateAlertDraftForSave({
+      draft: alerts.draft,
+      hasEmail: alerts.hasEmail,
+      hasDiscord: alerts.hasDiscord,
+      hasWebhook: alerts.hasWebhook,
+    });
+    if (!validation.ok) {
+      useAlertsStore.setState({ error: validation.message });
+      alerts.showNotice(validation.message, 'info');
+      return;
+    }
+    useAlertsStore.setState({ error: null });
+    await alerts.saveDraft();
+  };
+
+  const scrollFieldIntoView = useCallback((yOffset: number) => {
+    const targetY = focusedFieldScrollY({ fieldY: yOffset });
+    const run = () => {
+      scrollRef.current?.scrollTo({
+        y: targetY,
+        animated: true,
+      });
+    };
+    requestAnimationFrame(run);
+    if (Platform.OS === 'android') {
+      setTimeout(run, 80);
+    }
+  }, []);
 
   return (
     <>
-      <Modal
-        transparent
+      <BottomSheet
         visible={alerts.panelOpen}
-        animationType="fade"
-        onRequestClose={alerts.requestClosePanel}
+        onClose={alerts.requestClosePanel}
+        variant="alerts"
+        title={title}
+        showHandle
+        showClose
+        scrollable={false}
+        interactiveDismiss
+        contentPullToDismiss={false}
+        canDismiss={() => !alerts.dirty}
+        // Shared BottomSheet keyboard viewport (overlap-only; no KAV).
+        keyboardAware
+        dismissAccessibilityLabel="Close alerts"
+        contentStyle={styles.sheetBody}
       >
-        <KeyboardAvoidingView
-          style={styles.backdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <View style={styles.pinned}>
+          <AlertsTabs active={alerts.activeTab} onChange={alerts.setActiveTab} />
+          {alerts.dirty ? (
+            <Text style={styles.unsaved} accessibilityLiveRegion="polite">
+              You have unsaved changes.
+            </Text>
+          ) : null}
+        </View>
+
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          // Avoid dismissing the keyboard when the sheet resizes around focus.
+          keyboardDismissMode="none"
+          nestedScrollEnabled
+          bounces
+          showsVerticalScrollIndicator={false}
         >
-          <Pressable style={styles.dismissArea} onPress={alerts.requestClosePanel} />
-          <View
-            style={[
-              styles.panel,
-              {
-                marginTop: insets.top + 48,
-                marginBottom: Math.max(insets.bottom, spacing.sm),
-              },
-            ]}
-          >
-            <View style={styles.header}>
-              <View style={styles.headerText}>
-                <View style={styles.titleRow}>
-                  <View style={styles.statusDot} />
-                  <Text style={styles.title} numberOfLines={2}>
-                    Alert: GainzAlgo V2 Alpha on BTC/USDT
-                  </Text>
-                </View>
-                <Text style={styles.disclosure} numberOfLines={2}>
-                  {DEMO_STRATEGY_DISCLOSURE}
-                </Text>
-              </View>
-              <Pressable
-                onPress={alerts.requestClosePanel}
-                accessibilityRole="button"
-                accessibilityLabel="Close alerts"
-                hitSlop={8}
-                style={styles.close}
-              >
-                <X color={colors.textSecondary} size={iconSizes.md} />
-              </Pressable>
-            </View>
-
-            <AlertsTabs
-              active={alerts.activeTab}
-              onChange={alerts.setActiveTab}
+          {alerts.activeTab === 'this-chart' ? (
+            <ThisChartTab
+              rule={alerts.draftRule}
+              hasEmail={alerts.hasEmail}
+              hasDiscord={alerts.hasDiscord}
+              hasWebhook={alerts.hasWebhook}
+              emailAwaiting={Boolean(alerts.draft.email?.awaitingVerification)}
+              onChangeTimeframe={alerts.setDraftTimeframe}
+              onChangeSide={alerts.setDraftSide}
+              onChangeChannel={alerts.setDraftChannel}
+              onOpenDestinations={() => alerts.setActiveTab('destinations')}
+              onOpenAllAlerts={() => alerts.setActiveTab('all-alerts')}
             />
+          ) : null}
 
-            <ScrollView
-              style={styles.scroll}
-              contentContainerStyle={styles.scrollContent}
-              keyboardShouldPersistTaps="handled"
-              bounces={false}
+          {alerts.activeTab === 'all-alerts' ? (
+            <AllAlertsTab
+              rule={alerts.draftRule}
+              hasEmail={alerts.hasEmail}
+              hasDiscord={alerts.hasDiscord}
+              hasWebhook={alerts.hasWebhook}
+              emailAwaiting={Boolean(alerts.draft.email?.awaitingVerification)}
+              onEnsureRule={() =>
+                alerts.ensureDraftRule(alerts.draftRule?.timeframe ?? '15m')
+              }
+              onRemoveRule={alerts.removeDraftRule}
+              onChangeTimeframe={alerts.setDraftTimeframe}
+              onChangeSide={alerts.setDraftSide}
+              onChangeChannel={alerts.setDraftChannel}
+              onOpenDestinations={() => alerts.setActiveTab('destinations')}
+            />
+          ) : null}
+
+          {alerts.activeTab === 'destinations' ? (
+            <DestinationsTab
+              emailConfig={alerts.draft.email}
+              emailAddress={alerts.draft.email?.address ?? ''}
+              destinations={alerts.draft.destinations}
+              onChangeEmail={alerts.setDraftEmail}
+              onBeginEmailEdit={alerts.beginEmailEdit}
+              onRequestConfirmation={alerts.requestConfirmation}
+              onSendTestEmail={alerts.sendTestEmail}
+              onRemoveEmail={alerts.removeEmailDestination}
+              onRefreshEmailStatus={async () => {
+                await alerts.syncEmailStatus();
+              }}
+              onAddDestination={alerts.addDestinationValidated}
+              onRemoveDestination={(id) => {
+                void alerts.removeDestination(id);
+              }}
+              onTestDestination={alerts.sendTestDestination}
+              onRequestScrollIntoView={scrollFieldIntoView}
+              visibilityResetToken={visibilityResetToken}
+              onBackToAlertSettings={() => alerts.setActiveTab('this-chart')}
+            />
+          ) : null}
+
+          {alerts.error ? (
+            <Text style={styles.error}>{alerts.error}</Text>
+          ) : null}
+        </ScrollView>
+
+        <View style={[styles.footer, styles.pinned]}>
+          <Text style={styles.count}>
+            {alertRuleCountLabel(alerts.draft.rules.length)}
+          </Text>
+          <View style={styles.actions}>
+            {alerts.dirty ? (
+              <Pressable
+                onPress={alerts.openDiscard}
+                accessibilityRole="button"
+                accessibilityLabel="Discard unsaved alert changes"
+                style={styles.discardHit}
+              >
+                <Text style={styles.discardText}>Discard</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={[
+                styles.save,
+                (!alerts.dirty || alerts.saving) && styles.saveDisabled,
+              ]}
+              onPress={() => {
+                void handleSave();
+              }}
+              disabled={!alerts.dirty || alerts.saving}
+              accessibilityRole="button"
+              accessibilityLabel="Save alert"
+              accessibilityState={{
+                disabled: !alerts.dirty || alerts.saving,
+              }}
             >
-              {alerts.activeTab === 'this-chart' ? (
-                <ThisChartTab
-                  rule={alerts.draftRule}
-                  hasEmail={alerts.hasEmail}
-                  hasDiscord={alerts.hasDiscord}
-                  hasWebhook={alerts.hasWebhook}
-                  onChangeTimeframe={alerts.setDraftTimeframe}
-                  onChangeSide={alerts.setDraftSide}
-                  onChangeChannel={alerts.setDraftChannel}
-                  onOpenDestinations={() => alerts.setActiveTab('destinations')}
-                  onOpenAllAlerts={() => alerts.setActiveTab('all-alerts')}
-                />
-              ) : null}
-
-              {alerts.activeTab === 'all-alerts' ? (
-                <AllAlertsTab
-                  rule={alerts.draftRule}
-                  dirty={alerts.dirty}
-                  saving={alerts.saving}
-                  hasEmail={alerts.hasEmail}
-                  hasDiscord={alerts.hasDiscord}
-                  hasWebhook={alerts.hasWebhook}
-                  onEnsureRule={() =>
-                    alerts.ensureDraftRule(
-                      alerts.draftRule?.timeframe ?? '15m',
-                    )
-                  }
-                  onRemoveRule={alerts.removeDraftRule}
-                  onChangeTimeframe={alerts.setDraftTimeframe}
-                  onChangeSide={alerts.setDraftSide}
-                  onChangeChannel={alerts.setDraftChannel}
-                  onSave={() => {
-                    void alerts.saveDraft();
-                  }}
-                  onDiscard={alerts.openDiscard}
-                />
-              ) : null}
-
-              {alerts.activeTab === 'destinations' ? (
-                <DestinationsTab
-                  emailConfig={alerts.draft.email}
-                  emailAddress={alerts.draft.email?.address ?? ''}
-                  destinations={alerts.draft.destinations}
-                  onChangeEmail={alerts.setDraftEmail}
-                  onBeginEmailEdit={alerts.beginEmailEdit}
-                  onRequestConfirmation={alerts.requestConfirmation}
-                  onSendTestEmail={alerts.sendTestEmail}
-                  onRemoveEmail={alerts.removeEmailDestination}
-                  onRefreshEmailStatus={async () => {
-                    await alerts.syncEmailStatus();
-                  }}
-                  onAddDestination={alerts.addDestinationValidated}
-                  onRemoveDestination={(id) => {
-                    void alerts.removeDestination(id);
-                  }}
-                  onTestDestination={alerts.sendTestDestination}
-                />
-              ) : null}
-
-              {alerts.error ? (
-                <Text style={styles.error}>{alerts.error}</Text>
-              ) : null}
-            </ScrollView>
+              <Text style={styles.saveText}>
+                {alerts.saving ? 'Saving…' : 'Save'}
+              </Text>
+            </Pressable>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        </View>
+      </BottomSheet>
 
       <DiscardChangesDialog
         visible={alerts.discardOpen}
@@ -174,67 +231,78 @@ export function AlertsPanel({ alerts }: { alerts: AlertsApi }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-start',
-    paddingHorizontal: spacing.sm,
-  },
-  dismissArea: {
-    ...StyleSheet.absoluteFill,
-  },
-  panel: {
-    maxHeight: '86%',
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.accentGreenBorder,
-    backgroundColor: colors.backgroundPanel,
-    padding: spacing.sm,
+  sheetBody: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 0,
     gap: spacing.sm,
-    ...shadows.panelGlow,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 99,
-    backgroundColor: colors.accentGreen,
-  },
-  title: {
-    ...typography.label,
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-    flex: 1,
-  },
-  disclosure: {
-    ...typography.micro,
-    color: colors.textSecondary,
-    paddingLeft: 12,
-  },
-  close: {
-    width: 26,
-    height: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scroll: { flexGrow: 0 },
-  scrollContent: {
     paddingBottom: spacing.sm,
-    gap: spacing.sm,
+  },
+  pinned: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  scroll: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  scrollContent: {
+    gap: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  unsaved: {
+    ...typography.caption,
+    color: colors.accentPrimary,
+    fontWeight: '600',
   },
   error: {
     ...typography.caption,
     color: colors.candleBearish,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.controlBorder,
+  },
+  count: {
+    ...typography.caption,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  discardHit: {
+    minHeight: touchTargets.min,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  discardText: {
+    ...typography.option,
+    color: colors.textSecondary,
+    textDecorationLine: 'underline',
+  },
+  save: {
+    minHeight: touchTargets.min,
+    paddingHorizontal: 18,
+    borderRadius: radii.md,
+    backgroundColor: colors.accentPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveDisabled: {
+    opacity: 0.4,
+  },
+  saveText: {
+    ...typography.option,
+    color: colors.textOnAccent,
+    fontWeight: '700',
   },
 });
